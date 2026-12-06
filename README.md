@@ -7,12 +7,12 @@
 **vibe-video** 是一个可安装的 agent Skill（Claude Code 等）加 Python / Remotion 工具链：把「信源精读 → 逐字稿 → 配音 → 代码动画 → 终渲」固化为十个带通过门的阶段。内容层（①–⑥）的写作阶段产出**可回溯、像人写的逐字稿**（每句口播都能落到信源证据），生产层（⑦–⑩）的工具阶段完成声音克隆配音、React 场景动画、抽帧质检与终渲交付。全片派生自文本单一事实源——改稿后 `build → tts → render` 一条链重跑，全程不打开任何剪辑软件。
 
 <p align="center">
-  <img src="docs/assets/demo/hello-video.gif" width="88%" alt="Demo：顶部分段章节进度条段宽随时长、填充跨段推进，标题 spring 入场、能力标签错峰弹入——画面、配音、字幕全部由代码生成">
+  <img src="assets/quickstart/hello-video.gif" width="88%" alt="Demo：顶部分段章节进度条段宽随时长、填充跨段推进，标题 spring 入场、能力标签错峰弹入——画面、配音、字幕全部由代码生成">
 </p>
 
 ## 一、核心能力
 
-- **两档配音（RSI-034/040）**：全程（含终渲与交付）默认 edge-tts 草声（免费、秒级、需联网）——未点名重配即以 edge 成片交付；整集评审通过后由用户显式触发，用 IndexTTS-2.5 + 本人声音重配（10–14 秒干净样本克隆，风格档控制语气；样本勘探与保真度验收、逐句内容寻址缓存、断点续跑零重复合成，机制见 [references/VOICE-CLONING.md](references/VOICE-CLONING.md)）。克隆实跑须本人显式点名并带 `--final-voice` 具名授权（RSI-040 人为触发：agent 不得主动提议，zh/en 各算一次独立要求）。
+- **两档配音（I-034/040）**：全程（含终渲与交付）默认 edge-tts 草声（免费、秒级、需联网）——未点名重配即以 edge 成片交付；整集评审后由用户显式触发 IndexTTS-2.5 + 本人声音重配（10–14 秒干净样本克隆，风格档控制语气）。克隆实跑须本人显式点名并带 `--final-voice` 具名授权（zh/en 各算一次独立要求，agent 不得主动提议）；规则 SSOT 见 [references/07-tts-voice.md](references/07-tts-voice.md)，克隆机制见 [references/VOICE-CLONING.md](references/VOICE-CLONING.md)。
 - **Remotion 全代码动画**：每个画面是一个 React 场景组件——可 review、可 diff、可编程复渲；frozen 运动层提供跨集一致的时序语汇（时长令牌 / 缓动 / 弹簧 / 错峰），主题与构图每集独立设计。
 - **抽帧 QA 门**：草渲后按幕 / 句 / 末 N 句及 Transition/Loop 窗口抽帧，自动体检黑帧与安全区，连续性仍由人工验收——把「渲染缺陷靠肉眼全程盯」压缩为「机器点名 + 定点目检」。
 - **archify 动效图例**：架构图（archify Skill 产物，见「相邻 Skill」）逐章录制为视频动效；覆盖门按句级锚定率执法「图与口播互证」，整幕零锚定即 FAIL。
@@ -23,8 +23,8 @@
 ## 二、流水线总览
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture/pipeline-layers-dark.png">
-  <img src="docs/assets/architecture/pipeline-layers-light.png" alt="十阶段双层流水线：内容层（文档驱动）① 信源精读取证 → ② 策划案 → ③ 逐字稿单一事实源 → ④ 双重校验 → ⑤ 成文优化 → ⑥ 分镜表；生产层（工具驱动）由 ⑤ 定稿后下行 ⑦ TTS 合成、由 ⑥ 下行 ⑧ Remotion 场景实现，二者汇合经 ⑨ 草渲 + 抽帧 QA 迭代修正，最终 ⑩ 终渲交付 1080p30">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/pipeline-layers/pipeline-layers-dark.png">
+  <img src="docs/diagrams/pipeline-layers/pipeline-layers-light.png" alt="十阶段双层流水线：内容层（文档驱动）① 信源精读取证 → ② 策划案 → ③ 逐字稿单一事实源 → ④ 双重校验 → ⑤ 成文优化 → ⑥ 分镜表；生产层（工具驱动）由 ⑤ 定稿后下行 ⑦ TTS 合成、由 ⑥ 下行 ⑧ Remotion 场景实现，二者汇合经 ⑨ 草渲 + 抽帧 QA 迭代修正，最终 ⑩ 终渲交付 1080p30">
 </picture>
 
 ①–⑥ 为**内容层**（写作产物，由人/代理撰写），⑦–⑩ 为**生产层**（由工具执行）：
@@ -46,7 +46,7 @@
 
 ## 三、安装
 
-Skill 本体是纯指令，零依赖即装即用；下表工具链仅运行流水线时需要。
+Skill 本体是纯指令，零依赖即装即用；下表工具链（含配音机制 vibe-tts）仅运行流水线时需要。
 
 ### 前置依赖（Prerequisites）
 
@@ -58,7 +58,9 @@ Skill 本体是纯指令，零依赖即装即用；下表工具链仅运行流�
 | Node ≥ 23.6 | 运动层单测用 `node --test` 原生跑 TS |
 | playwright（Python） | archify 图解录制驱动（按需 `uv run --with playwright`，无需预装；进程纪律见 [references/PIPELINE.md](references/PIPELINE.md) §十） |
 | 系统 Chrome | archify 录制器以 `channel="chrome"` 起真实 Chrome 的无头实例（无头优先、用后即关，见 [references/PIPELINE.md](references/PIPELINE.md) §十） |
+| [ThreeFish-AI/vibe-tts](https://github.com/ThreeFish-AI/vibe-tts) | 配音机制原语（TTS SSOT）：`scripts/tts.py` import 时即定位，缺位即退出并打印安装命令（edge 草声也依赖）。安装：`git clone https://github.com/ThreeFish-AI/vibe-tts ~/projects/vibe-tts && ln -sfn ~/projects/vibe-tts ~/.claude/skills/vibe-tts`，或设 `VIBE_TTS_HOME=<clone 根>`；完整定位顺序见 [references/PIPELINE.md](references/PIPELINE.md)「环境变量」节 |
 | （可选）IndexTTS-2.5 本地服务 | 声音克隆后端（默认 `127.0.0.1:8766`），部署见 [references/VOICE-CLONING.md](references/VOICE-CLONING.md) §二 |
+| （可选）gh | 仅用于需登录的信源取证（私有仓库的文件、Issue、PR），取数用本机已登录的 `gh`，用法与边界见 [references/01-source-extraction.md](references/01-source-extraction.md)「需登录的信源」节 |
 
 表中版本为**最低地板**：所有依赖（含分集工程内的 Remotion 家族）一律优先最新稳定版——建集装依赖前先 `npm view remotion version` 对照，追新与跨 major 升级规则见 [references/PIPELINE.md](references/PIPELINE.md) §九。
 
@@ -73,6 +75,8 @@ ln -s ~/projects/vibe-video ~/.claude/skills/vibe-video
 
 ### 其他宿主与 skills CLI
 
+vibe-tts 的多宿主挂载同理：同一 clone 再链 `~/.agents/skills/vibe-tts`，或设 `VIBE_TTS_HOME` 指向 clone 根。
+
 ```bash
 npx skills add ThreeFish-AI/vibe-video   # 交互选择宿主；--copy 可选固化副本
 ```
@@ -83,7 +87,7 @@ npx skills add ThreeFish-AI/vibe-video   # 交互选择宿主；--copy 可选固
 ### 验证安装
 
 - 宿主内：`/skills`（Claude Code / Codex）或 Skills 面板（Cursor）应列出 vibe-video；
-- CLI 冒烟：`uv run --no-project <clone 根>/scripts/scaffold.py --help` 可正常打印。
+- CLI 冒烟：`uv run --no-project <clone 根>/scripts/scaffold.py --help` 可正常打印；vibe-tts 侧 `python3 ~/.claude/skills/vibe-tts/scripts/vibe_tts.py styles` 应列出风格表。
 
 ### 更新与卸载
 
@@ -140,7 +144,8 @@ cp $T/assets/quickstart/P0.tsx $T/assets/quickstart/P1.tsx "$P/video/src/scenes/
 uv run --no-project $W/scripts/pipeline.py --project $P build
 uv run --no-project $W/scripts/pipeline.py --project $P check
 
-# 8) ⑦ 配音（edge 草声按分集包装器契约直调，三句秒级；克隆升档见 references/07）
+# 8) ⑦ 配音（edge 草声按分集包装器契约直调，三句秒级；克隆升档见 references/07。
+#    配音机制住 vibe-tts——首次运行前按「前置依赖」装好 vibe-tts，缺位会大声退出并打印安装命令）
 cd "$P" && uv run --no-project --with edge-tts --with mutagen scripts/tts.py
 
 # 9) ⑨ 草渲 + 抽帧体检（先装分集依赖；产物 $P/out/draft.mp4）
@@ -166,7 +171,7 @@ uv run --no-project $W/scripts/pipeline.py --project $P qa --video out/draft.mp4
 
 ## 六、相邻 Skill
 
-同一作者的配套技能：[guided-learn](https://github.com/ThreeFish-AI/guided-learn)（产出《精读与通俗拆解》；其精读产物是 Stage ① 的 C 型输入信源（见 [references/01](references/01-source-extraction.md)），无产物时是精读上游）、[archify](https://github.com/tt-a1i/archify)（架构图绘制与动效录制，阶段 ⑧ 的图例资产来源、覆盖门的消费对象）。
+同一作者的配套技能：[guided-learn](https://github.com/ThreeFish-AI/guided-learn)（产出《精读与通俗拆解》；其精读产物是 Stage ① 的 C 型输入信源（见 [references/01](references/01-source-extraction.md)），无产物时是精读上游）、[archify](https://github.com/tt-a1i/archify)（架构图绘制与动效录制，阶段 ⑧ 的图例资产来源、覆盖门的消费对象）、[vibe-tts](https://github.com/ThreeFish-AI/vibe-tts)（单段文本配音与 IndexTTS 服务起停；Stage ⑦ 的配音机制原语 SSOT，安装见「前置依赖」）。
 
 ## 七、致谢
 

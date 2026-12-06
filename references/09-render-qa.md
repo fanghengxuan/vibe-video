@@ -26,7 +26,7 @@ uv run --no-project --with pillow --with numpy $T/scripts/qa_frames.py \
 # 主题对比度（零依赖，不需视频；新配色/改 theme.ts 后必跑）
 uv run --no-project $T/scripts/qa_frames.py --project $P --check-theme
 
-# 全片内容带扫描（⑨ 必做，RSI-020）：草渲后对**全部幕**抽帧 + --check——纯底色段门
+# 全片内容带扫描（⑨ 必做，I-020）：草渲后对**全部幕**抽帧 + --check——纯底色段门
 # （画面内容区无内容像素持续 ≥ qa.max_dark_sec 秒，默认 8s、toml 可覆写；末幕豁免）
 # 拦「整段仅字幕无画面」：场景组件整段渲染为空时，帧均值被字幕带抬高、相邻帧字幕
 # 不同指纹也不同，黑帧/冻帧/字幕带判据全数放行（上游五集系列 ep4 分片事故：
@@ -93,14 +93,14 @@ uv run --no-project --with pillow --with numpy $T/scripts/qa_frames.py \
 | 黑帧/早渐黑（均值 <0.02；末 beat 且分镜标「渐黑」豁免） | FAIL | 查尾幕渐黑是否从**末 beat** 而非末句推导（references/08 红线 4）；查 SceneFade 末幕是否误开淡出 |
 | 纯底色段（内容区无内容像素持续 ≥ `qa.max_dark_sec`，默认 8s；末幕豁免；须句中点采样形态） | FAIL | 场景组件整段渲染为空（仅字幕无画面）——查场景文件是否整段返回 null / 声称「另一半场在另一文件」而该文件不存在（场景分片并行代理的高发形态） |
 | 字幕带侵入（字幕框 x 区间外有独立亮块） | WARN | 角标/图形挪出 bottom≥160px 安全区（角标一律绝对定位并写死 `bottom ≥ 150`） |
-| 冻帧（相邻采样帧 16×16 指纹相同） | WARN | 查 beat 窗口是否错位/句子未被分镜覆盖（`check_script.py --check-scenes`） |
+| 冻帧（相邻采样帧 16×16 指纹相同 → 像素级复核 `frame_diff`（JND=12）两帧仍全同才 WARN；复核有实差降 INFO——静持幕跨句/仅字幕换字形态指纹必碰撞而时间在走；实差仅落字幕带（bbox 全在底部 `SUBTITLE_BAND_PX` 带内、装置区零差）= beat 错位嫌疑恢复 WARN，I-088 三态——只收严不放宽：全同仍 WARN、涉及装置区仍 INFO） | WARN/INFO | WARN（两帧全同）：查 beat 窗口是否错位/句子未被分镜覆盖（`check_script.py --check-scenes`）；WARN（装置区冻结仅字幕推进，I-088）：装置区零差而时间仅在字幕层走，查分镜覆盖/采样窗（`check_script.py --check-scenes`）；INFO：像素复核已证有实差（烧录字幕推进即时间在走的证据），静持幕/字幕更换的合法态留痕免追（I-085） |
 | 字幕缺失（字幕带无文字亮度像素） | WARN | 查该句 Subtitle 是否被遮挡或文本为空 |
 | 主题对比度 <4.5:1 | FAIL | 换色或加深；概念色清单见 references/08 视觉契约 |
 
 **FAIL 0 的边界（ISSUE-187 泛化）**：`--check` 只覆盖黑帧/冻帧/字幕带侵入/字幕缺失/纯底色段（对比度另走 `--check-theme`）——对文字朝向、
 几何锚点、图层遮挡**全盲**（四类画面缺陷曾在 FAIL 0 · WARN 0 下全部漏网），FAIL 0 不是视觉正确性的
 证据，2D 同样必须按分幕复检抽帧目视（3D 侧同款要求见 [08 §3D 验收](./08-remotion-implementation.md)）。
-**字幕单行验收**：每次有字幕文案或字幕布局变更，至少抽查一条逼近单行门上限（全角当量趋近 50，RSI-024）的 zh 字幕及其前后切换帧；zh 不得出现第二行、裁切、字距挤压或画布外溢。若长句被拆成多个窗口，必须在语义边界完成前后切换，不能让同一字幕盒同时堆叠两行。en 若触发两行回落，必须使用 frozen `Subtitle` 的 `textWrap: balance`，并保持在字幕安全带内。
+**字幕单行验收**：每次有字幕文案或字幕布局变更，至少抽查一条逼近单行门上限（全角当量趋近 50，I-024）的 zh 字幕及其前后切换帧；zh 不得出现第二行、裁切、字距挤压或画布外溢。若长句被拆成多个窗口，必须在语义边界完成前后切换，不能让同一字幕盒同时堆叠两行。en 若触发两行回落，必须使用 frozen `Subtitle` 的 `textWrap: balance`，并保持在字幕安全带内。
 **判据上架纪律（ISSUE-167）**：新增/修改判据必须先在一帧**已知干净**的画面上验证零报警——半透明
 字幕底曾让「亮列连通段」判据把每个汉字当侵入物，全片 500+ 假 WARN 让这行输出彻底失去信噪比、
 等于关掉检查；判据优先用几何量（尺寸/边距来自代码常量、零自由度）而非亮度阈值（随配色/透明度/
@@ -137,7 +137,7 @@ uv run --no-project --with pillow --with numpy $T/scripts/qa_frames.py \
    - **语义**：静音抽查 3 个机制镜——关声看画面仍能讲出主干（机械判据对「字幕代偿」失明，
      ISSUE-187「FAIL 0 ≠ 视觉正确」同族补盲）；每段动效一句话职能可答。
 
-   有骨架的集（RSI-060）另查一行：按 06「上屏结构回溯」两分支抽帧复检（判据以 06 为准）。
+   有骨架的集（I-060）另查一行：按 06「上屏结构回溯」两分支抽帧复检（判据以 06 为准）。
 7. **系列片头 T 表验收**（有片头组件的集）：改稿或换 take 后按静音带 T 表逐键抽帧核对
    词锚对位（点火/字幕切换踩词首）、五同步检查单走全——方法论与检查单见
    [SERIES-INTRO.md](SERIES-INTRO.md)（实测阈值与帧锚以各集组件 T 表头注为准）。
@@ -148,16 +148,14 @@ uv run --no-project --with pillow --with numpy $T/scripts/qa_frames.py \
 不要干等：**每合成完一幕，就用该幕的真实时长重算 beat 帧位、逐镜抽帧目检**。
 做法（`out/draft.mp4` 还不存在时也能做，走 `remotion still` 而非 `qa_frames`）：
 
-1. 混合 manifest：已合成句用 `mutagen` 读实测时长，未合成句按**实测语速**外推
-   （首集可用 300 字/分 ÷ 60 = 5 字/秒起步，跑出几十句后改用本集实测值）；
+1. 混合 manifest：已合成句以逐句 mp3 为准（`mutagen` 读实测时长；mp3 缺失或读不出时长的句回落 `manifest.json` 的同句时长），再缺的句按**实测语速**外推（外推速率即 `qa_frames.py --stills-plan` 的 `--chars-per-sec`，显式值优先，缺省取语言注册表起步值，住 `scripts/langs.py` 的 `stills_rate`：zh 5 字/秒（首集实测 300 字/分）、en 2.5 词/秒（未标定，仅量级参考）；这是**纯语音速率**口径，与写稿预算的含停顿等效口径 254 / 280 字/分不是同一个量，后者见 [07 完成门](./07-tts-voice.md) 与 [PIPELINE.md](./PIPELINE.md) 字段表；跑出几十句后改用本集实测值）；
 2. 用 `timeline.compute()` 算 beat 帧位（与 `timing.ts` 同构，见 `timeline.py`），
    取每镜中点 + 关键转折句的帧号；
 3. `remotion still Main out.png --frame=N --scale=0.4` 逐帧渲（**首帧含打包约 100 秒，
    之后走缓存仅 4–5 秒**，全片 39 镜可负担）；
 4. 灰度均值扫一遍查黑帧/重复帧，再人眼看构图与语义（判读维度按上方目检清单第 6 条「导演级四维」）。
 
-步骤 1–3 已机械化：`uv run --no-project $T/scripts/qa_frames.py --project $P --stills-plan
-[--chars-per-sec 5]`（零依赖、不需视频）按混合时间轴逐镜打印 `remotion still` 命令，复制即可执行。
+步骤 1–3 已机械化：`uv run --no-project --with mutagen $T/scripts/qa_frames.py --project $P --stills-plan [--chars-per-sec 5]`（不需视频；读 mp3 时长要 mutagen，音频目录有现稿 mp3 而缺它时点名退出）按混合时间轴逐镜打印 `remotion still` 命令，盘上 `manifest.json` 与音频一致时复制即可执行；不一致时排期器多打提示行（`remotion still` 仍按盘上 `manifest.json` 排轴；排期器给的帧号按盘上音频实测，mp3 缺失的句仍是估计值，以 tts 收尾重写 `manifest.json` 之后为准），`manifest.json` 缺失时拒渲。
 
 **为什么必须用真实时长**（本集实测，等长外推下三处全部漏检）：
 

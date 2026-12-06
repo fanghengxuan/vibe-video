@@ -28,6 +28,8 @@ references/ 下的手册（VOICE-CLONING.md 等，非 NN- 阶段规格）与根 
 
 from __future__ import annotations
 
+import ast
+import functools
 import re
 from pathlib import Path
 
@@ -78,6 +80,14 @@ def scanned_docs() -> list[Path]:
         )
         if p.is_file()
     ]
+
+
+def relative_parts(p: Path, root: Path | None = None) -> tuple[str, ...]:
+    """p 相对 skill 根（或给定 root）的路径分量：目录跳过判定的唯一口径（I-107）。
+
+    绝对路径的分量里混着 clone 自己所在的位置：clone 落在 `.temp/` 下时，按
+    绝对分量判「在跳过目录里」对每个文件都成立，全仓扫描零文件而放绿。"""
+    return p.relative_to(skill_root() if root is None else root).parts
 
 
 def command_lines(text: str) -> list[tuple[int, str]]:
@@ -140,14 +150,14 @@ def test_fences_are_balanced():
         assert n % 2 == 0, f"{p.name}: 围栏数 {n} 为奇数（悬空围栏）"
 
 
-def test_path_variables_defined_exactly_once_in_readme():
+def test_path_variables_defined_exactly_once_in_pipeline_md():
     """判据 1（SSOT 正向）：$T/$W/$P/$V 在 references/PIPELINE.md 各定义恰好一次。
 
     「机制在哪、内容在哪」两个事实只在 PIPELINE.md 落一次，其余文档全部引用；
     重复定义意味着搬迁/改名时要同步 N 处——上次迁移正是靠 N 处未同步暴露的。
     """
-    readme = PIPELINE_MD.read_text(encoding="utf-8")
-    defined = [m.group(1) for m in VAR_DEF_RE.finditer(readme)]
+    pipeline_md = PIPELINE_MD.read_text(encoding="utf-8")
+    defined = [m.group(1) for m in VAR_DEF_RE.finditer(pipeline_md)]
     for var in "TWPV":
         n = defined.count(var)
         assert n == 1, (
@@ -156,7 +166,7 @@ def test_path_variables_defined_exactly_once_in_readme():
         )
 
 
-def test_only_readme_defines_path_variables():
+def test_only_pipeline_md_defines_path_variables():
     """判据 1（SSOT 反向）：skills 与 SKILL.md 只引用不定义。"""
     for p in scanned_docs():
         if p == PIPELINE_MD:
@@ -257,12 +267,78 @@ def test_machine_checks_pinned():
     )
 
 
-# ---- 用户可见文案 ↔ 工具面一致性（RSI-005 / RSI-006）----
+#: RSI.md 第九节的「执法：」段（以全角右括号收尾）与段内三类指名：反引号测试名、
+#: 反引号测试文件名、tests/ 文件链接。反引号须紧贴 test_，路径式指名不中。
+_ENFORCEMENT_RE = re.compile(r"执法：([^）\n]*)）")
+_ENFORCED_TEST_RE = re.compile(r"`(test_\w+)`")
+_ENFORCED_FILE_RE = re.compile(r"`(test_\w+\.py)`")
+_LINKED_TEST_FILE_RE = re.compile(r"\]\((tests/[^)#\s]+\.py)\)")
+
+
+@functools.cache
+def _test_defs(f: Path) -> frozenset[str]:
+    """模块级与类内的函数名；函数体内的嵌套 def 不是测试，不算。"""
+    if not f.is_file():
+        return frozenset()
+    names: set[str] = set()
+    stack = list(ast.parse(f.read_text(encoding="utf-8")).body)
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            names.add(node.name)
+        elif isinstance(node, ast.ClassDef):
+            stack += node.body
+    return frozenset(names)
+
+
+def test_rsi_enforcement_pointers_resolve():
+    """判据 3d：RSI.md 第九节「执法：」段点名的测试须真实存在（I-099）。
+
+    test_relative_links_resolve 只验 `](tests/x.py)` 文件链接，反引号里的测试名
+    改名或删除后索引会静默失效。段内带 tests/ 文件链接时，名字须落在所链文件
+    之一（防同名测试住在别的文件里误判为绿）；不带链接时在 tests/ 下任一
+    test_*.py 里找。跳过面：反引号里不以 test_ 开头的名字（如 `__module__`）、
+    路径式他仓文件（住 vibe-tts 的 `tests/test_digest.py`）；反引号里的整个
+    测试文件名（如 `test_docs_paths.py`）只验文件存在。
+    """
+    lines = RSI_MD.read_text(encoding="utf-8").split("\n")
+    start = next((i for i, ln in enumerate(lines) if ln.startswith("## 九、")), None)
+    assert start is not None, "RSI.md 缺第九节标题（`## 九、`），本门不得空转"
+    end = next(
+        (i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")),
+        len(lines),
+    )
+    root = skill_root()
+    test_files = [
+        p
+        for p in sorted((root / "tests").rglob("test_*.py"))
+        if "fixtures" not in relative_parts(p)
+    ]
+    checked, offenders = 0, []
+    for i in range(start + 1, end):
+        for seg in _ENFORCEMENT_RE.findall(lines[i]):
+            linked = [RSI_MD.parent / rel for rel in _LINKED_TEST_FILE_RE.findall(seg)]
+            scope = linked or test_files
+            where = "、".join(str(_rel(p)) for p in linked) or "tests/ 下任一 test_*.py"
+            for name in _ENFORCED_TEST_RE.findall(seg):
+                checked += 1
+                if not any(name in _test_defs(p) for p in scope):
+                    offenders.append(f"RSI.md:{i + 1}  `{name}` → 期望定义在 {where}")
+            for fname in _ENFORCED_FILE_RE.findall(seg):
+                if not any(p.name == fname for p in test_files):
+                    offenders.append(f"RSI.md:{i + 1}  `{fname}` → tests/ 下无此文件")
+    assert checked, "第九节未解析到任何执法测试名（正则失配？本门不得空转）"
+    assert not offenders, "RSI.md 执法指针点名的测试不存在：\n  " + "\n  ".join(
+        offenders
+    )
+
+
+# ---- 用户可见文案 ↔ 工具面一致性（I-005 / I-006）----
 #
 # 门的报错指引与脚手架的「下一步」提示是用户照做的命令——它们与机制面漂移时，
 # 使用者先在错误路径上找工具。两类实测漂移：指引点名的脚本根本不存在
-# （RSI-006：scripts/archify_types.py），以及提示教人加一个会弄坏安装的参数
-# （RSI-005：--ignore-workspace，ISSUE-175 后已作废但 scaffold 结尾仍在打印）。
+# （I-006：scripts/archify_types.py），以及提示教人加一个会弄坏安装的参数
+# （I-005：--ignore-workspace，ISSUE-175 后已作废但 scaffold 结尾仍在打印）。
 
 SCRIPTS = skill_root() / "scripts"
 TEMPLATES = skill_root() / "assets"
@@ -280,7 +356,7 @@ _IGNORE_WS_NPMRC_RE = re.compile(r"^\s*ignore-workspace\s*=", re.M)
 
 #: Remotion 工具经 npx 调用（08 规格：一律 ./node_modules/.bin/ 直调，防 workspace 污染）。
 _NPX_TOOL_RE = re.compile(r"\bnpx\s+(?:tsc|remotion)\b")
-#: 已不存在的旧布局路径（RSI-009 起 pipeline/ 目录整体移除，任何指回都是死路径；
+#: 已不存在的旧布局路径（I-009 起 pipeline/ 目录整体移除，任何指回都是死路径；
 #: docs/quickstart 已迁 assets/）；前一字符不许是词字符或 -，但**不排除 /**
 #: （`$T/…` 命令与本仓 blob 外链都以 / 起头），只放过上游
 #: apps/negentropy-influence/pipeline/… 的历史外链。另拦省略 pipeline/ 前缀的
@@ -303,7 +379,9 @@ def user_facing_files() -> list[Path]:
     templates = sorted(
         p
         for p in TEMPLATES.rglob("*")
-        if p.is_file() and p.suffix in _TEMPLATE_TEXT and "node_modules" not in p.parts
+        if p.is_file()
+        and p.suffix in _TEMPLATE_TEXT
+        and "node_modules" not in relative_parts(p)
     )
     return (
         sorted(SCRIPTS.glob("*.py"))
@@ -314,7 +392,7 @@ def user_facing_files() -> list[Path]:
 
 
 def test_script_references_resolve():
-    """文案里点名的 scripts/*.py 必须真实存在（RSI-006 幽灵脚本回归）。
+    """文案里点名的 scripts/*.py 必须真实存在（I-006 幽灵脚本回归）。
 
     分集侧薄包装（build_narration/tts/qa_frames）与 skill 同名，同样落在
     scripts/ 下，故判据统一为「该名在 skill 的 scripts 目录存在」。"""
@@ -336,7 +414,7 @@ _SPEC_REF_RE = re.compile(r"(?<![\w-])references/(\d\d-[a-z][a-z0-9-]*\.md)")
 
 
 def test_spec_references_resolve():
-    """文案里点名的 references/NN-*.md 必须真实存在（RSI-013）。
+    """文案里点名的 references/NN-*.md 必须真实存在（I-013）。
 
     插入 ⑤ 成文优化时 05–09 整段顺移为 06–10；旧文件名散落在 frozen 组件注释、
     模板与手册里，现有链接门只查 Markdown 相对链接、查不到注释与散文里的路径，
@@ -374,7 +452,7 @@ def test_spec_reference_detector_forms(line, hit):
 
 
 def test_no_instruction_to_add_ignore_workspace():
-    """用户可见文案不得教人加 `--ignore-workspace`（RSI-005）。
+    """用户可见文案不得教人加 `--ignore-workspace`（I-005）。
 
     分集 video/ 已入库 pnpm-workspace.yaml 自锚；pnpm ≥12 加该参数会把工程自身
     workspace 一并忽略 → ERR_PNPM_IGNORED_BUILDS。允许「勿加 / 不要加」式的
@@ -398,8 +476,8 @@ def test_no_instruction_to_add_ignore_workspace():
 def current_docs_and_code() -> list[Path]:
     """现行文案面 = 用户照做面 + references/ 全部手册 + 根 README + 知识索引 + mermaid
     图源（首行 `%% source:` 指回文档章节）+ docs/research（设计依据文档，编号对齐后
-    `skills/NN` 简写会被误读为同号新规格）。frozen 档不再豁免：2.0.0 起模板即唯一
-    事实源（RSI-009），陈旧注释一律清到现行路径。issue 台账与 CHANGELOG 是历史
+    `skills/NN` 简写会被误读为同号新规格）。frozen 档不再豁免：0.0.2 起模板即唯一
+    事实源（I-009），陈旧注释一律清到现行路径。issue 台账与 CHANGELOG 是历史
     记录，不在面内。"""
     docs = skill_root() / "docs"
     files = {
@@ -407,14 +485,14 @@ def current_docs_and_code() -> list[Path]:
         *REFERENCES.glob("*.md"),
         skill_root() / "README.md",
         docs / ".agents" / "knowledge-map.md",
-        *(docs / "assets" / "mermaid").glob("*.mmd"),
+        *(docs / "diagrams").glob("*/*.mmd"),
         *(docs / "research").glob("*.md"),
     }
     return sorted(files)
 
 
 def test_no_npx_for_remotion_tools():
-    """RSI-008：SKILL.md 快速通道曾教 `npx tsc --noEmit`，与 08 命令闭环矛盾。"""
+    """I-008：SKILL.md 快速通道曾教 `npx tsc --noEmit`，与 08 命令闭环矛盾。"""
     offenders = [
         f"{_rel(f)}:{no}"
         for f in current_docs_and_code()
@@ -448,12 +526,12 @@ def test_no_npx_for_remotion_tools():
 )
 def test_legacy_path_detector_forms(line, legacy):
     """检测器自检：`/` 起头的 `$T` 命令与本仓 blob 外链、省略 pipeline/ 前缀的
-    简写曾被漏检（RSI-008 复核；RSI-009 起 pipeline/ 整体入拦）。"""
+    简写曾被漏检（I-008 复核；I-009 起 pipeline/ 整体入拦）。"""
     assert bool(_LEGACY_PATH_RE.search(line)) is legacy
 
 
 def test_no_legacy_layout_paths():
-    """pipeline/ 布局已整体移除（RSI-009），现行文案不得再指向它（含简写）。"""
+    """pipeline/ 布局已整体移除（I-009），现行文案不得再指向它（含简写）。"""
     offenders = [
         f"{_rel(f)}:{no} → {m.group(0)}"
         for f in current_docs_and_code()
@@ -473,7 +551,7 @@ _PIPELINE_SECTION_REF_RE = re.compile(
 
 
 def test_pipeline_section_refs_resolve():
-    """具名章节指针须落到 PIPELINE.md 真实标题（RSI-009 评审：10 规格曾指向不存在的
+    """具名章节指针须落到 PIPELINE.md 真实标题（I-009 评审：10 规格曾指向不存在的
     「字体可复现性」节——该事实条在 08；链接可达门只验文件，不验节名）。"""
     headings = [
         ln
@@ -489,3 +567,166 @@ def test_pipeline_section_refs_resolve():
                     dangling.append(f"{_rel(f)}:{no} → 「{m.group(1)}」")
     assert checked, "未扫到任何 PIPELINE.md 具名章节指针（检测器失效？本门不得空转）"
     assert not dangling, "指向 PIPELINE.md 不存在的章节：\n  " + "\n  ".join(dangling)
+
+
+#: ===== RSI ledger 双层结构执法（AGENTS.md：头部索引表 + 主体详情）=====
+
+LEDGER_MD = skill_root() / "docs" / ".agents" / "issue.md"
+#: 索引行五列：ID / 标题 / 状态（三态词汇）/ 完成时间（YYYY-MM-DD 或 —）/ 锚点。
+_LEDGER_ROW_RE = re.compile(
+    r"^\| (I-\d{3}) \| (.+?) \| (✅ 已完成|🔄 进行中|⏸ 暂不处理)"
+    r" \| (\d{4}-\d{2}-\d{2}|—) \| \[详情\]\(#(I-\d{3})\) \|$"
+)
+#: 详情块头：锚点行 + 标题行（两行一体，`<a id>` 与 `## <ID>：` 逐字对应）。
+_LEDGER_BLOCK_RE = re.compile(
+    r'^<a id="(I-\d{3})"></a>\n## (I-\d{3})：(.+)$', re.MULTILINE
+)
+
+
+def _ledger_rows() -> list[tuple[int, str, str, str, str, str]]:
+    rows = []
+    for no, line in enumerate(LEDGER_MD.read_text(encoding="utf-8").splitlines(), 1):
+        m = _LEDGER_ROW_RE.match(line)
+        if m:
+            rows.append((no, *m.groups()))
+    return rows
+
+
+def _ledger_blocks() -> dict[str, tuple[str, str]]:
+    text = LEDGER_MD.read_text(encoding="utf-8")
+    return {a: (h, t) for a, h, t in _LEDGER_BLOCK_RE.findall(text)}
+
+
+def test_issue_ledger_structure():
+    """AGENTS.md 台账规约：索引行集与详情块集双向一致且升序，标题 SSOT，锚点
+    逐字一致，状态三态词汇，完成时间只许 ✅ 行携带——双层结构漂移（只加块
+    忘加行、标题两处各写一份、锚点大小写走样、未完成却填日期）由静默变红灯。"""
+    rows = _ledger_rows()
+    blocks = _ledger_blocks()
+    assert rows, "未扫到任何索引行（台账结构门失效或索引表被改写？）"
+    assert blocks, '未扫到任何详情块锚点（`<a id="I-xxx"></a>` 缺失？）'
+
+    ids = [r[1] for r in rows]
+    assert ids == sorted(ids), "索引行未按 ID 升序"
+    assert list(blocks) == sorted(blocks), "详情块未按 ID 升序"
+    assert set(ids) == set(blocks), (
+        "索引行与详情块集合不一致：\n"
+        f"  只在索引表：{sorted(set(ids) - set(blocks))}\n"
+        f"  只有详情块：{sorted(set(blocks) - set(ids))}"
+    )
+
+    offenders = []
+    for no, rid, title, status, date, href in rows:
+        if rid != href:
+            offenders.append(f"{_rel(LEDGER_MD)}:{no} 锚点 href={href} ≠ 行 ID={rid}")
+        anchor_id, block_title = blocks[rid]
+        if anchor_id != rid:
+            offenders.append(f"{rid} 锚点 id={anchor_id} ≠ 标题 ID={rid}")
+        if title != block_title:
+            offenders.append(f"{rid} 索引标题与详情标题不一致（SSOT 断裂）")
+        if date != "—" and status != "✅ 已完成":
+            offenders.append(f"{rid} 状态={status} 不得携带完成时间 {date}")
+    assert not offenders, "\n  ".join(offenders)
+
+
+#: 全仓文本扫描（旧编号门）的跳过目录与文本后缀。跳过判定只看相对扫描根的分量
+#: （relative_parts），根内这些目录照旧跳过，语义不变（I-107）。
+SCAN_SKIP_DIRS = {".git", ".context", ".venv", "node_modules", ".temp"}
+SCAN_TEXT_SUFFIXES = {
+    ".md",
+    ".py",
+    ".toml",
+    ".txt",
+    ".json",
+    ".mmd",
+    ".yaml",
+    ".yml",
+    ".tmpl",
+    ".ts",
+    ".tsx",
+    ".sh",
+}
+#: 非空转自证用的已知文本文件：都不在任何跳过目录下，必须落在扫描面内。
+_ALWAYS_SCANNED = ("SKILL.md", "RSI.md", "tests/test_docs_paths.py")
+
+
+def scan_text_files(root: Path | None = None) -> list[Path]:
+    """root（缺省 skill 根）下后缀在 SCAN_TEXT_SUFFIXES 内、且不在 SCAN_SKIP_DIRS
+    目录里的文本文件，按路径排序。接收 root 是为了让回归测试能在临时目录树上跑
+    同一套扫描逻辑。"""
+    root = skill_root() if root is None else root
+    return [
+        f
+        for f in sorted(root.rglob("*"))
+        if not f.is_dir()
+        and SCAN_SKIP_DIRS.isdisjoint(relative_parts(f, root))
+        and f.suffix in SCAN_TEXT_SUFFIXES
+    ]
+
+
+def test_no_legacy_ledger_ids():
+    """编号方案已由旧前缀整体更名 I-xxx（对齐 AGENTS.md）：全仓文本禁旧前缀
+    `RSI-` + 三位数字 token——新条目/新文案回用旧编号即红灯。历史 commit/PR
+    标题与仓外不在执法面；小写分支名 slug（rsi-018-…）是历史实名不禁。
+
+    非空转自证（I-107）：跳过判定曾按绝对路径分量做，clone 落在 `.temp/` 下时
+    每个文件都被跳过、本门零扫描而放绿；先断言扫描面非空且含已知文本文件。"""
+    banned = re.compile(r"RSI-\d")
+    files = scan_text_files()
+    assert files, f"本门空转：扫描到 {len(files)} 个文本文件，扫描根 {skill_root()}"
+    scanned = {_rel(f) for f in files}
+    missing = [str(rel) for rel in map(Path, _ALWAYS_SCANNED) if rel not in scanned]
+    assert not missing, (
+        f"本门空转：只扫到 {len(files)} 个文本文件，已知文本文件不在扫描面内 → "
+        + "、".join(missing)
+        + "（跳过判定只看相对 skill 根的分量，见 relative_parts）"
+    )
+    offenders = []
+    for f in files:
+        for no, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            if banned.search(line):
+                offenders.append(f"{_rel(f)}:{no} → {line.strip()[:80]}")
+    assert not offenders, "残留旧编号 token（I-xxx 更名遗漏）：\n  " + "\n  ".join(
+        offenders
+    )
+
+
+@pytest.mark.parametrize("wrapper", [".temp", "node_modules"])
+def test_scan_skip_dirs_judged_relative_to_root(tmp_path, wrapper):
+    """回归锚（I-107）：跳过判定只看相对扫描根的分量。树放在
+    `tmp_path/<跳过集目录名>/clone` 下（绝对路径里带一个跳过集分量）时，根内的
+    a.md 仍须扫到；根内的 .temp/、node_modules/ 照旧跳过，非文本后缀照旧不收。"""
+    clone = tmp_path / wrapper / "clone"
+    for rel in ("a.md", ".temp/b.md", "node_modules/c.md", "d.css"):
+        (clone / rel).parent.mkdir(parents=True, exist_ok=True)
+        (clone / rel).write_text("x\n", encoding="utf-8")
+    assert [p.name for p in scan_text_files(clone)] == ["a.md"]
+
+
+# ---- README 前置依赖表行锚（I-139）----
+
+
+def test_readme_prerequisites_gh_row_pinned():
+    """回归锚（I-139）：README 前置依赖表须恰一行以「| （可选）gh |」起头，且该行
+    指向需登录信源取证的说法与用法节（references/01-source-extraction.md）。
+
+    gh 仅服务需登录的信源取证（私有仓库的文件、Issue、PR）；此前前置依赖表没有
+    该行，照表装依赖的机器缺 `gh` 时私有信源取数无声卡住。行缺失、重复或指针
+    漂移（未含 01-source-extraction.md 与「需登录的信源」）一律红灯。
+    """
+    readme = (skill_root() / "README.md").read_text(encoding="utf-8")
+    rows = [
+        (no, ln)
+        for no, ln in enumerate(readme.split("\n"), 1)
+        if ln.startswith("| （可选）gh |")
+    ]
+    assert len(rows) == 1, (
+        f"README 前置依赖表须恰一行以「| （可选）gh |」起头（I-139：gh 是需登录"
+        f"信源取数的按需工具链成员，与 uv、pnpm 同类），现 {len(rows)} 行"
+    )
+    no, line = rows[0]
+    for token in ("references/01-source-extraction.md", "需登录的信源"):
+        assert token in line, (
+            f"README:{no} 的 gh 行缺「{token}」：用法与边界指针漂移，"
+            "须指向 references/01-source-extraction.md「需登录的信源」节（I-139）"
+        )

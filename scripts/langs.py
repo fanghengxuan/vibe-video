@@ -5,7 +5,7 @@
 
 此前全链路是「单语言单槽位」：narration.json / audio/{id}.mp3 / captions.srt /
 final.mp4 各只有一个路径，语言相关常数（tts lang 码、edge 音色、长度单位）散落
-在各消费者里硬编码。双语化把语言建模为与阶段序列正交的独立维度，分三层（RSI-004）：
+在各消费者里硬编码。双语化把语言建模为与阶段序列正交的独立维度，分三层（I-004）：
 
   机制（本模块）  语言注册表 + 路径派生规则 + 长度单位——纯函数、零 IO
   策略（config）  pipeline.toml 的 narration.langs / [narration.en] / [tts.en]
@@ -24,9 +24,8 @@ final.mp4 各只有一个路径，语言相关常数（tts lang 码、edge 音�
 ## 导入边界（承重，勿破）
 
 本模块**不得** import paths / config（保持零工作区锚、可被任何脚本含 check 族
-直接 import）。反向红线：**tts.py / tts_server.py 不得 import 本模块**——它们会被
-拷进 ~/tools/index-tts 的 venv 单独运行（见 paths.py 导入边界），同目录依赖会断掉
-那条拷出路径；tts.py 持内联最小镜像表，与 LANGS 的一致性由
+直接 import）。反向红线：**tts.py 不得 import 本模块**——它不 import 任何同目录
+模块（见 paths.py 导入边界）；tts.py 持内联最小镜像表，与 LANGS 的一致性由
 tests/test_langs.py 钉住（timing.json「TS/Python 双语共读」的同构纪律）。TS 侧
 镜像为模板 video/src/i18n.tsx 的 audioDir()，同受测试执法。
 
@@ -53,7 +52,7 @@ class LangSpec(NamedTuple):
     #: 未合成句的外推语速起步值（单位随 unit：zh 字/秒为首集实测 300 字/分；
     #: en 词/秒 2.5 仅量级参考，首集英文长跑实测后校准）。消费者：qa_frames
     #: --stills-plan 未显式给 --chars-per-sec 时取此缺省（语言相关常数内联在
-    #: 消费者属 RSI-004 后续防范明令禁止的形态）。
+    #: 消费者属 I-004 后续防范明令禁止的形态）。
     stills_rate: float
 
 

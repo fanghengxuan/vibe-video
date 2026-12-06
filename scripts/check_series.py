@@ -17,11 +17,17 @@
      planning、知识索引
   3. 序号↔标题绑定：`第N集` 附近的标题必须与该标题自身的 episode 匹配
   4. 清单完整性：每个系列内 episode 连续无重、slug 全局唯一、路径存在、
-     accents 色值在该集 theme.ts 中存在且系列内不撞色；**反向登记**——
+     accents 色值在该集 theme.ts 中存在、系列内不撞色、且对该集 theme bg
+     对比度 ≥4.5:1（WCAG 概念色可达性，与 qa_frames --check-theme 同算法
+     同基准同阈值——登记即拦，不再等 QA 末端才发现，I-086）；**反向登记**——
      episodes/ 下未登记目录分级执法（narration.md 已落盘即 FAIL，见
      rule_manifest_integrity 的死锁注释）
   5. 相对链接死链：受检文件集内的 `](./x.md)` / `](../x)` 目标必须存在
-    （抓 video-package 类残留并防复发）
+    （抓 video-package 类残留并防复发）；.md 另扫**裸相对目标**（无 scheme、
+    不以 `#`/`/` 开头——negentropy #1220 分集两级化后 287 条裸链接实证该形态
+    漏检；.ts/.tsx 不放宽，`cells[i](row)` 调用形状与裸链接同形），匹配前剥
+    围栏块与 code span（示例链接不是真链接）；git 工作区下目标留盘但未跟踪/
+    被忽略只 WARN（作者本地全绿、净 clone 即死链的假绿信号，稳定后转 FAIL）
   6. 可渲染性：storyboard 已定稿的集，video/src/scenes/*.tsx 非空，且
      Main.tsx 的 SCENE_COMPONENTS 注册表与场景文件双向对齐——注册→文件
      是 FAIL 方向（注册了却渲染不出来，build 必炸），文件→注册只 WARN
@@ -32,8 +38,17 @@
      的 research/ 台账与 source-map/ 不在受检文件集（内部取证保留具名归属）。
      背景：系列更名《Claude Code Harness Engineering》（2026-08-23）时定位
      从「介绍开源课程」转为「拆解 harness 工程」——站点只作组织骨架，观众
-     不得感知其存在。改写示例：「课程作者拆过源码，他说…」→「有人拆过它的
+     不得感知其存在。改写示例：「课程作者拆解过源码，他说…」→「有人拆解过它的
      源码，他说…」（三级证据归属保留、不点名）。
+     署源豁免（I-080，2026-10-29 用户审批）：归属义务上移到首尾两个**既定署源位**
+     （片头署源角标 + 片尾署源句，说明源信息来自 Learn Claude Code），其余观众
+     层保持零信源痕迹。豁免是白名单制而非按位开关：允许站点标识的口播句 id
+     （narration_ids）与场景组件文件 stem（scene_stems）双键显式登记进工作区
+     vibe-video.toml 的 `[check_series.source_credit."<slug>"]`，豁免面且仅覆盖
+     四处——登记句的口播行、该句所属 beat 的画面备注块、storyboard 中含登记
+     句 id 的表格行、具名场景文件全文；未登记位置仍全量执法。配置引用不存在的
+     slug / 句 id / 场景 stem 直接 FAIL（防 typo 静默空转，见
+     _validate_source_credit）。
   8. 下期卡同步：配了「系列身份卡 + 下期预告卡」收尾装置的系列（见
      NEXT_CARD_SERIES_IDS），P6 场景文本必须含本集标题与下集标题的主段
      ——硬编码标题在系列更名/改题时会静默变陈旧，此处在提交前拦住。
@@ -59,11 +74,22 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
+# 句行文法只保留一份（I-118）：借 build_narration.LINE_RE 的 pattern，再加本文件两种
+# 消费方式（finditer 跨行 / match 单行）都需要的 re.M。导入方向与 check_script 同向
+# （check_* → build_narration，后者只在函数域用到 paths，无环）。
+from build_narration import LINE_RE
+
 # 同目录模块：作为脚本运行时脚本目录即 sys.path[0]，无需注入
 from paths import PROJECT, WORKSPACE
+
+# WCAG 对比度执法三件（令牌正则 / 比值算法 / 阈值）复用 qa_frames 既有实现
+# ——单一事实源，防本脚本另拷一套算法后两门漂移（qa_frames 顶层零重依赖，
+# --check-theme 本就零依赖设计，import 实测 <0.1s）
+from qa_frames import CONTRAST_MIN, THEME_COLOR_RE, wcag_ratio
 
 SERIES_JSON = WORKSPACE / "series.json"
 WORKSPACE_TOML = WORKSPACE / "vibe-video.toml"
@@ -83,6 +109,26 @@ def _cfg_list(section_key: str) -> tuple[str, ...]:
     return tuple(sec.get(section_key, ()))
 
 
+def _cfg_source_credit() -> object:
+    """读工作区 vibe-video.toml 的 `[check_series.source_credit."<slug>"]` 嵌套表。
+
+    返回 toml 解析出的**原始值**（形态校验不在此做——加载期拿不到 msgs 输出面，
+    坏形态由 _validate_source_credit 响亮 FAIL，绝不静默忽略）。文件/键缺失 =
+    None（未声明署源位 = 全量执法，与 2026-08 匿名化决策的原始行为逐字一致）。
+
+    与 _cfg_list 同一「内容策略住工作区配置」先例：署源位是审批出来的内容决策，
+    skill 不携带任何具体系列/分集的署源身份。"""
+    if not WORKSPACE_TOML.is_file():
+        return None
+    import tomllib
+
+    data = tomllib.loads(WORKSPACE_TOML.read_text(encoding="utf-8"))
+    sec = data.get("check_series", {})
+    if not isinstance(sec, dict):
+        return None
+    return sec.get("source_credit")
+
+
 #: 顺序词。白名单：「下期」顺序无关收尾语；「前两集」从终集视角恒真（相对表述，改序仍成立）
 ORDINAL_WORDS = re.compile(
     r"上一集|上集|上期|下一集|下集|第[一二三四五六七八九十]集|前一集|本系列"
@@ -96,7 +142,7 @@ EN_ORDINAL_WORDS = re.compile(
     r"\b(?:previous|next|last) episode\b|\bepisode \d+\b|\bthis series\b(?!\s+of\b)",
     re.I,
 )
-#: 规则 1 组件口播字面量容器（RSI-050）：片头/预告等组件的口播是独立音轨资产，
+#: 规则 1 组件口播字面量容器（I-050）：片头/预告等组件的口播是独立音轨资产，
 #: 设计上不入 narration.md——只扫 narration.md 时组件字面量即执法盲区（上游
 #: ISSUE-208：「本系列」在 series-intro.tsx NARRATION 漏网，人工核对才发现、
 #: 重配音收口）。容器名 NARRATION/SUBS 硬编码为机制契约（组件口播面的命名
@@ -107,6 +153,10 @@ EN_ORDINAL_WORDS = re.compile(
 SPOKEN_CONTAINER_GLOBS = (
     "episodes/*/video/src/scenes/*.tsx",
     "episodes/*/video/src/components/*.tsx",
+    # 一级系列子文件夹档（I-081）：episodes/<组>/<集目录>，series.json path 登记；
+    # 双档枚举而非 `**` 的比选见 AUDIENCE_GLOBS 注
+    "episodes/*/*/video/src/scenes/*.tsx",
+    "episodes/*/*/video/src/components/*.tsx",
 )
 #: 容器 = `const NARRATION|SUBS[_XX][: 类型] = …`，体到「分号」或「下一条声明起点」
 #: 或文件尾为止；体内按词法单元逐项吞（字符串 / 注释 / 其余字符），故串内与注释内
@@ -129,8 +179,22 @@ SPOKEN_TOKEN_RE = re.compile(
     r"(?P<cmt>//[^\n]*|/\*.*?\*/)|'(?P<s>(?:[^'\\\n]|\\.)*)'|\"(?P<d>(?:[^\"\\\n]|\\.)*)\"",
     re.DOTALL,
 )
-SPOKEN_LINE_RE = re.compile(r"^- \[(?P<id>[a-z0-9-]+)\]\s+(?P<text>.+)$", re.M)
+SPOKEN_LINE_RE = re.compile(LINE_RE.pattern, re.M)
 REL_LINK_RE = re.compile(r"\]\((\.{1,2}/[^)#?]+)\)")
+#: 规则 5 的 .md 专属裸相对目标（I-089）：`./`/`../` 前缀形态仍由 REL_LINK_RE
+#: 承担（负向环视排除防双报），此处只补无前缀的裸目标——negentropy #1220 分集
+#: 两级化迁移后的 287 条裸链接全数从前缀正则眼下漏过，净 clone 即死链。字符类
+#: 刻意排除空白与 `<>`（CommonMark 含空格目标须尖括号包裹，那是另一形态）。
+#: .ts/.tsx 不放宽：`cells[i](row)` 调用形状与裸链接同形，一概放宽即假报。
+BARE_LINK_RE = re.compile(r"\]\((?!\.{1,2}/)([^)#?<>\s]+)\)")
+#: 裸目标的外部形态（`https:`/`mailto:` 类 scheme、纯锚点 `#x`、站绝对 `/x`）
+#: ——磁盘存在性无从判定，不属规则 5 辖域，匹配后滤除。
+EXTERNAL_LINK_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:|^[#/]")
+#: 规则 5 的 .md 匹配面前处理用：围栏开栏/闭栏行（行首 ≤3 空格 + ≥3 个
+#: 反引号或波浪线）与行内 code span（≥1 反引号包夹非反引号内容、不跨行
+#: ——CommonMark 跨空行反引号不构成 code span，其间真链接保守受检）。
+MD_FENCE_RE = re.compile(r"^ {0,3}(?P<fence>`{3,}|~{3,})")
+MD_CODE_SPAN_RE = re.compile(r"`+[^`\n]*`+")
 EP_NUM = re.compile(r"第([一二三四五六七八九十])集")
 
 #: 规则 7 · 课程站点标识（观众可见层禁词）。`课程/站点` 单独成词太宽——
@@ -156,14 +220,31 @@ NEXT_CARD_SERIES_IDS = frozenset(_cfg_list("next_card_series_ids"))
 #: 规则 7 的受检文件（观众可见层）：口播/分镜/场景组件。research/、
 #: source-map/、series.json 属内部取证与元数据——具名归属的署名义务在
 #: 仓库层履行，观众层匿名化（系列改造决策 2026-08-23）。
+#: 双档枚举（I-081）：第二档覆盖**一级系列子文件夹**（episodes/<组>/<集目录>，
+#: series.json 以 path 字段登记）。刻意不用 `episodes/**/…`——pathlib 的 `**`
+#: 匹配任意深度：多级嵌套是非目标形态却会隐性获得执法面（口径与设计声明分叉），
+#: 且零层误匹配（`episodes/script/…` 的段取会拿到 script 而非集目录）让归因
+#: 错乱；枚举双档以模式数翻倍换误匹配面归零。
 AUDIENCE_GLOBS = (
     "episodes/*/script/narration.md",
+    "episodes/*/*/script/narration.md",
     # en 译稿同属观众可见层（ASCII 站点标识在英文稿更易顺手写出）；文件不存在
     # 时 glob 自然跳过——未声明双语的集是常态，不是漏检
     "episodes/*/script/narration.en.md",
+    "episodes/*/*/script/narration.en.md",
     "episodes/*/script/storyboard.md",
+    "episodes/*/*/script/storyboard.md",
     "episodes/*/video/src/scenes/*.tsx",
+    "episodes/*/*/video/src/scenes/*.tsx",
 )
+#: 署源豁免位的原始配置（I-080）：`{slug: {narration_ids: [...], scene_stems:
+#: [...]}}`。原始值直存（可能是任意 toml 形态），形态与引用健康校验统一在
+#: _validate_source_credit 执行——分层理由见 _cfg_source_credit docstring。
+SOURCE_CREDIT_RAW = _cfg_source_credit()
+#: storyboard 表格行内的句 id token（`p0-01..p0-06` 区间 / 单 id 同形态）：
+#: 行内任一 token 命中该集 narration_ids 即整行豁免——storyboard 行是句 id 的
+#: 派生面，句已获豁免则其分镜行跟随，与 beat 备注块的跟随语义同构。
+CREDIT_ROW_ID_RE = re.compile(r"p\d+-[a-z0-9]+")
 
 CN_NUM = {
     "一": 1,
@@ -390,6 +471,12 @@ def rule_ordinal_binding(
                     )
 
 
+def _hex_rgb(h: str) -> tuple[int, int, int]:
+    """'#RRGGBB' → (r, g, b)——qa_frames.check_theme 内嵌 hex_rgb 同式（嵌套
+    函数不可导入；此为平凡转换，算法本体 wcag_ratio 仍单源复用）。"""
+    return int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16)
+
+
 def rule_manifest_integrity(series_list: list[dict], msgs: list[str]) -> None:
     """规则 4：清单完整性——episode 连续性按系列内判定，slug 全局唯一。
 
@@ -398,6 +485,17 @@ def rule_manifest_integrity(series_list: list[dict], msgs: list[str]) -> None:
     跨系列撞色是接受态（见模块 docstring 多系列语义）。色相邻近则是弹性建议
     ——判据松一分就漏、紧一分就假报（蓝 #4A9EFF 与青 #2DD4BF 本就相邻共存），
     假报一多门就会被关掉（ISSUE-167 防范 3 的教训）。
+
+    accents 对比度预检与撞值门同执法点（I-086）：可达性此前只在 QA 末端
+    --check-theme 执法，色值那时已在 series.json/theme.ts/storyboard/planning/
+    series.md 五处登记、修复牵连面最大；本规则把执法点前移到登记建档时（挂
+    pre-commit 即拦）。算法、阈值与基准（该集 theme.ts 的 bg 令牌）三连同源
+    自 qa_frames——不另拷第二套 WCAG 实现，防两门算法漂移。accents 的登记
+    语义即概念色，故**不引入** paper*/terminal* 豁免面（I-073 豁免的是全令牌
+    扫描对容器/表面绑定色的辖域外误伤；表面绑定色进 accents 属登记语义错误，
+    拦下是对的）。theme.ts 存在但未解析出 bg 令牌只 WARN 不 FAIL：真树底座
+    恒定（references/08 契约 1）必含 bg，无 bg 是异常/中间态，与「缺
+    theme.ts」同走分级执法——硬拦会重造登记期死锁（见下方反向登记注释）。
     """
     seen_slugs: dict[str, str] = {}
     for series in series_list:
@@ -424,6 +522,10 @@ def rule_manifest_integrity(series_list: list[dict], msgs: list[str]) -> None:
             theme = root / "video" / "src" / "design" / "theme.ts"
             if theme.is_file():
                 src = theme.read_text(encoding="utf-8")
+                tokens = {
+                    m.group("key"): m.group("val") for m in THEME_COLOR_RE.finditer(src)
+                }
+                bg = tokens.get("bg")
                 for hexv in e.get("accents", []):
                     by_hex.setdefault(hexv, []).append(e["slug"])
                     if hexv not in src:
@@ -431,6 +533,22 @@ def rule_manifest_integrity(series_list: list[dict], msgs: list[str]) -> None:
                             f"FAIL 规则4：{e['slug']} 的 accents 色值 {hexv} "
                             "未出现在其 theme.ts"
                         )
+                    #: 概念色可达性预检（I-086）：与撞值门同执法点，见函数 docstring
+                    if bg is not None:
+                        ratio = wcag_ratio(_hex_rgb(hexv), _hex_rgb(bg))
+                        if ratio < CONTRAST_MIN:
+                            msgs.append(
+                                f"FAIL 规则4：{e['slug']} 的 accents 色值 {hexv} "
+                                f"对本集 theme bg {bg} 对比度 {ratio:.2f}:1 "
+                                f"< {CONTRAST_MIN}（references/08 契约：概念色须 "
+                                "≥4.5:1——提亮该色或换系列空槽色）"
+                            )
+                if bg is None and e.get("accents"):
+                    msgs.append(
+                        f"WARN 规则4：{e['slug']} theme.ts 未解析出 bg 令牌，"
+                        "跳过 accents 对比度预检（qa_frames --check-theme "
+                        "仍末端执法）"
+                    )
             else:
                 msgs.append(f"WARN 规则4：{e['slug']} 缺 theme.ts（工程未初始化？）")
                 for hexv in e.get("accents", []):
@@ -459,9 +577,33 @@ def rule_manifest_integrity(series_list: list[dict], msgs: list[str]) -> None:
     episodes_dir = WORKSPACE / "episodes"
     if not episodes_dir.is_dir():
         return
-    for p in sorted(episodes_dir.iterdir()):
-        if not p.is_dir() or p.name in seen_slugs:
-            continue
+
+    def _orphan_dirs(root: Path) -> list[Path]:
+        """root 下的未登记集目录（I-081 一级系列子文件夹）：含 video/ 或
+        script/ 判集目录（scaffold 两件必落其一）；否则视为组目录下探一层
+        再判。组目录自身不点名（布局容器而非工程，旧口径会把它当孤儿假报），
+        其下的未登记集照常点名——孤儿 FAIL 语义不随布局放宽，防盲区回归。
+        判型先于名字判重（I-090）：组目录与已登记 slug 同名（组 ctx 下同名集
+        ctx 是合法布局）时，名字判重会把组目录当已登记集跳过、其下未登记新集
+        逃过点名——组目录是布局容器，不按名字豁免，一律下钻。"""
+        out: list[Path] = []
+        for p in sorted(root.iterdir()):
+            if not p.is_dir():
+                continue
+            if (p / "video").is_dir() or (p / "script").is_dir():
+                if p.name not in seen_slugs:
+                    out.append(p)
+            else:
+                out.extend(
+                    q
+                    for q in sorted(p.iterdir())
+                    if q.is_dir()
+                    and q.name not in seen_slugs
+                    and ((q / "video").is_dir() or (q / "script").is_dir())
+                )
+        return out
+
+    for p in _orphan_dirs(episodes_dir):
         if (p / "script" / "narration.md").is_file():
             msgs.append(
                 f"FAIL 规则4：{p.name} 未登记到 series.json"
@@ -474,17 +616,99 @@ def rule_manifest_integrity(series_list: list[dict], msgs: list[str]) -> None:
             )
 
 
+def _strip_md_code(text: str) -> str:
+    """剥围栏代码块（整段不进匹配面）与行内 code span（置空）——规则 5 专用。
+
+    文档示例里的 `[x](./missing.md)` 渲染层不产链接，对它执法是假报。近似
+    口径（保守方向 = 剥不净时该链接继续受检）：缩进代码块（4 空格）不剥；
+    闭栏判定从宽（行首 ≥3 个与开栏同字符的围栏符即闭）；code span 不跨行
+    ——跨段落孤立反引号间的内容仍受检（跨行 `[^`]*` 会把真链接整段吞出
+    扫描面，评审订正）。"""
+    kept: list[str] = []
+    fence = ""
+    for line in text.splitlines(keepends=True):
+        m = MD_FENCE_RE.match(line)
+        if fence:
+            if (
+                m
+                and m.group("fence")[0] == fence[0]
+                and len(m.group("fence")) >= len(fence)
+            ):
+                fence = ""
+            continue
+        if m:
+            fence = m.group("fence")
+            continue
+        kept.append(line)
+    return MD_CODE_SPAN_RE.sub("", "".join(kept))
+
+
+def _git_tracked_files() -> set[str] | None:
+    """PROJECT 所在 git 仓库的已跟踪文件集（PROJECT 相对 posix 路径）。
+
+    None = 无跟踪态可判，调用侧跳过未入库 WARN（**绝不影响 FAIL 判定**）：
+    无 .git（独立工作区）/ git 不可用 / .git 文件指针指向不存在的 gitdir
+    （测试 fixture 的 worktree 指针形态）/ 零跟踪文件（git init 后未首提交
+    ——此刻全盘未入库是脚手架常态，逐条 WARN 只是噪声）。单次 ls-files 而
+    非逐链接查询：大工作区数百链接下 N 次 subprocess 会把门拖成秒级。"""
+    if not (PROJECT / ".git").exists():
+        return None
+    try:
+        r = subprocess.run(
+            ["git", "-C", str(PROJECT), "ls-files", "-z", "--cached"],
+            capture_output=True,
+            check=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    tracked = {p for p in r.stdout.decode("utf-8", "surrogateescape").split("\0") if p}
+    return tracked or None
+
+
+def _is_tracked(target: Path, tracked: set[str]) -> bool:
+    """目标是否在跟踪集内；仓库外（上溯越出 PROJECT，如 `../../outside.md`）
+    恒为未入库——那正是净 clone 必死的形态。子模块内文件在外层 ls-files 只
+    登记 gitlink 目录、会读作未入库：本仓 episodes 不用子模块（verify_
+    skeleton 同前提），已知边界不另设豁免。"""
+    try:
+        return target.relative_to(PROJECT).as_posix() in tracked
+    except ValueError:
+        return False
+
+
 def rule_dead_links(files: list[Path], msgs: list[str]) -> None:
-    """规则 5：受检文件内的相对链接目标必须存在。"""
+    """规则 5：受检文件内的相对链接目标必须存在。
+
+    .md 剥围栏块与 code span 后同时匹配前缀形态（REL_LINK_RE）与裸相对目标
+    （BARE_LINK_RE，外部形态后滤）；.ts/.tsx 只认前缀形态。存在性之外，
+    git 工作区下目标留盘却未跟踪/被忽略 → WARN：作者本地全绿、净 clone 即
+    死链的假绿形态（I-089；稳定后转 FAIL）。"""
+    tracked = _git_tracked_files()
     for f in files:
         try:
             text = f.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        for m in REL_LINK_RE.finditer(text):
-            target = (f.parent / m.group(1)).resolve()
+        if f.suffix == ".md":
+            scan = _strip_md_code(text)
+            targets = [m.group(1) for m in REL_LINK_RE.finditer(scan)]
+            targets += [
+                t
+                for t in (m.group(1) for m in BARE_LINK_RE.finditer(scan))
+                if not EXTERNAL_LINK_RE.match(t)
+            ]
+        else:
+            targets = [m.group(1) for m in REL_LINK_RE.finditer(text)]
+        for t in targets:
+            target = (f.parent / t).resolve()
             if not target.exists():
-                msgs.append(f"FAIL 规则5：{f.relative_to(PROJECT)} 死链 {m.group(1)}")
+                msgs.append(f"FAIL 规则5：{f.relative_to(PROJECT)} 死链 {t}")
+            elif tracked is not None and not _is_tracked(target, tracked):
+                msgs.append(
+                    f"WARN 规则5：{f.relative_to(PROJECT)} 目标未入库 {t}"
+                    "（留盘假绿：净 clone 即死链）"
+                )
 
 
 #: Main.tsx（regioned 档）每集两处可变区域，形状在四集上稳定（verify_skeleton.py
@@ -575,8 +799,151 @@ def rule_renderability(series_list: list[dict], msgs: list[str]) -> None:
                 )
 
 
+#: narration 的 beat 画面备注行（`>` 引用块）。lstrip 容忍缩进（备注行在
+#: 真实稿中顶格，但判定不依赖排版细节）。
+_NOTE_LINE_RE = re.compile(r"^\s*>")
+
+
+def _beat_note_lines(lines: list[str], spoken_idx: int) -> set[int]:
+    """口播行所属 beat 的画面备注块行号——自该口播行向上回溯。
+
+    回溯只跨两类行：同口播块中更早的口播行（beat = 备注块 + 连续口播行，
+    豁免 beat 内任一句都指向同一备注块）、备注块与口播块之间的单个空行。
+    备注块本身必须**连续**（`>` 行序列）——文件头部的格式约定 note 被幕标题
+    与空行隔在第一个 beat 之外，不会因首句豁免被连带；口播行上方无备注块
+    （裸 beat）时自然返回空集。"""
+    j = spoken_idx - 1
+    while j >= 0 and SPOKEN_LINE_RE.match(lines[j]):
+        j -= 1
+    if j >= 0 and not lines[j].strip():
+        j -= 1
+    out: set[int] = set()
+    while j >= 0 and _NOTE_LINE_RE.match(lines[j]):
+        out.add(j)
+        j -= 1
+    return out
+
+
+def _narration_credit_lines(text: str, ids: frozenset[str]) -> set[int]:
+    """narration（zh/en 同 id）中获署源豁免的行号集：登记句口播行 + 其 beat 备注。"""
+    lines = text.splitlines(keepends=True)
+    exempt: set[int] = set()
+    for i, line in enumerate(lines):
+        m = SPOKEN_LINE_RE.match(line)
+        if m and m.group("id") in ids:
+            exempt.add(i)
+            exempt |= _beat_note_lines(lines, i)
+    return exempt
+
+
+def _storyboard_credit_lines(text: str, ids: frozenset[str]) -> set[int]:
+    """storyboard 中获署源豁免的行号集：句 id token 与 narration_ids 有交集的行。"""
+    return {
+        i
+        for i, line in enumerate(text.splitlines(keepends=True))
+        if ids.intersection(CREDIT_ROW_ID_RE.findall(line))
+    }
+
+
+def _line_spans(text: str, line_nums: set[int]) -> list[tuple[int, int]]:
+    """行号集 → 字符区间集（keepends 累计偏移；豁免判定按 hit 起点落点）。"""
+    spans: list[tuple[int, int]] = []
+    off = 0
+    for i, line in enumerate(text.splitlines(keepends=True)):
+        if i in line_nums:
+            spans.append((off, off + len(line)))
+        off += len(line)
+    return spans
+
+
+def _validate_source_credit(
+    series_list: list[dict], msgs: list[str]
+) -> dict[str, tuple[frozenset[str], frozenset[str]]]:
+    """署源豁免配置的形态与引用健康校验——白名单制的防静默空转门。
+
+    豁免是「删执法」操作，配置 typo 的静默形态恰好是**门变松而无人知晓**
+    （句 id 拼错 = 署源句照常 FAIL 制片被堵；slug 拼错 = 豁免整体落空）。
+    故引用物必须响亮 FAIL：source_credit 形态、slug 未登记、该集缺
+    narration.md（署源位前置条件 = 口播已落盘）、句 id 无对应口播行、
+    stem 无对应场景文件（storyboard 已定稿时——未定稿时 scenes/ 留空是
+    合法脚手架期，与规则 6 触发条件同构，不校验存在性）。
+
+    校验只发消息不改语义：typo 的 id/stem 天然豁免不到任何行/文件，合法
+    条目照常注册——门已因 FAIL 变红，修复后重跑即收敛。"""
+    if SOURCE_CREDIT_RAW is None:
+        return {}
+    if not isinstance(SOURCE_CREDIT_RAW, dict):
+        msgs.append(
+            "FAIL 规则7：check_series.source_credit 须为表"
+            f'（[check_series.source_credit."<slug>"]），当前是 {type(SOURCE_CREDIT_RAW).__name__}'
+        )
+        return {}
+    by_slug = {e["slug"]: e for e in all_episodes(series_list)}
+    out: dict[str, tuple[frozenset[str], frozenset[str]]] = {}
+    for slug, entry in SOURCE_CREDIT_RAW.items():
+        if not isinstance(entry, dict):
+            msgs.append(
+                f"FAIL 规则7：source_credit[{slug!r}] 须为表"
+                "（narration_ids / scene_stems），当前是"
+                f" {type(entry).__name__}"
+            )
+            continue
+        bad = False
+        for key in ("narration_ids", "scene_stems"):
+            val = entry.get(key, [])
+            if not isinstance(val, list) or not all(isinstance(x, str) for x in val):
+                msgs.append(
+                    f"FAIL 规则7：source_credit[{slug!r}].{key} 须为字符串列表"
+                    f"，当前是 {val!r}"
+                )
+                bad = True
+        if bad:
+            continue
+        ids = frozenset(entry.get("narration_ids", []))
+        stems = frozenset(entry.get("scene_stems", []))
+        ep = by_slug.get(slug)
+        if ep is None:
+            msgs.append(
+                f"FAIL 规则7：source_credit 的 slug {slug!r} 不在 series.json"
+                " 任何系列的 episodes 里（防 typo 静默空转）"
+            )
+            continue
+        root = WORKSPACE / ep["path"]
+        narration = root / "script" / "narration.md"
+        if not narration.is_file():
+            msgs.append(
+                f"FAIL 规则7：{slug} 已登记署源位但缺 script/narration.md"
+                "（署源位前置条件 = 口播已落盘）"
+            )
+            continue
+        spoken = {
+            m.group("id")
+            for m in SPOKEN_LINE_RE.finditer(narration.read_text(encoding="utf-8"))
+        }
+        for sid in sorted(ids - spoken):
+            msgs.append(
+                f"FAIL 规则7：{slug} 署源句 id {sid!r} 在其 narration.md"
+                " 口播行中找不到（防 typo 静默空转）"
+            )
+        if (root / "script" / "storyboard.md").is_file():
+            scenes_dir = root / "video" / "src" / "scenes"
+            on_disk = (
+                {p.stem for p in scenes_dir.glob("*.tsx")}
+                if scenes_dir.is_dir()
+                else set()
+            )
+            for stem in sorted(stems - on_disk):
+                msgs.append(
+                    f"FAIL 规则7：{slug} 署源场景 stem {stem!r} 在其"
+                    " video/src/scenes/ 下无对应 .tsx（storyboard 已定稿；"
+                    "防 typo 静默空转）"
+                )
+        out[slug] = (ids, stems)
+    return out
+
+
 def rule_site_marker(series_list: list[dict], msgs: list[str]) -> None:
-    """规则 7：去站点化——观众可见层不得出现课程站点标识。
+    """规则 7：去站点化——观众可见层不得出现课程站点标识（既定署源位除外）。
 
     受检面刻意只收**观众会看到的**三类文件（narration 口播+画面备注、
     storyboard、scenes 的字符串字面量），而 research/、sources.toml、
@@ -586,11 +953,24 @@ def rule_site_marker(series_list: list[dict], msgs: list[str]) -> None:
     按系列分级：强标识（learn.shareai / Learn Claude Code / shareAI / 课程 /
     章号 s01–s20）全系列执法（其他系列本不该出现这些词，出现即异常）；
     「站点」一词只对课程系执法——论文系用它指论文配套网站，属正常用法。
-    """
+
+    署源豁免（I-080）：`_validate_source_credit` 校验后的白名单把豁免收敛到
+    四处——登记句的口播行与其 beat 画面备注块（narration zh/en）、含登记句
+    id 的 storyboard 行、具名场景文件全文。有界是承重设计：全文豁免会让
+    「多写一句」静默滑过门，按位登记则每多一个署源位都要显式过一次配置评审。"""
+    credit = _validate_source_credit(series_list, msgs)
     course_paths = set()
+    #: 集目录归因表（I-081）：嵌套布局（episodes/<组>/<集目录>）下
+    #: `parts[1]` 取到的是组名——署源豁免与 is_course 判定全部错位。归因改为
+    #: series.json path 建表、文件按前缀最长匹配；未登记文件回退单层段取
+    #: （孤儿文件的豁免天然落空、is_course 维持目录名判定，语义与旧口径一致）。
+    by_dir: dict[tuple[str, ...], tuple[str, bool]] = {}
     for series in series_list:
-        if series["id"] in COURSE_SERIES_IDS:
-            course_paths.update(e["path"] for e in series["episodes"])
+        is_course_series = series["id"] in COURSE_SERIES_IDS
+        for e in series["episodes"]:
+            if is_course_series:
+                course_paths.add(e["path"])
+            by_dir[tuple(e["path"].split("/"))] = (e["slug"], is_course_series)
     for g in AUDIENCE_GLOBS:
         for f in sorted(WORKSPACE.glob(g)):
             try:
@@ -598,17 +978,32 @@ def rule_site_marker(series_list: list[dict], msgs: list[str]) -> None:
             except UnicodeDecodeError:
                 continue
             rel = f.relative_to(PROJECT)
-            hits = list(SITE_MARKER_RE.finditer(text))
-            is_course = f.relative_to(WORKSPACE).parts[1] in {
-                p.split("/")[-1] for p in course_paths
-            }
-            if is_course:
-                hits.extend(SITE_WORD_RE.finditer(text))
-            for m in hits:
-                msgs.append(
-                    f"FAIL 规则7：{rel} 出现课程站点标识「{m.group(0)}」"
-                    "（观众可见层须匿名化，改法见模块 docstring 规则 7）"
-                )
+            parts = f.relative_to(WORKSPACE).parts
+            slug = is_course = None
+            for n in range(len(parts), 1, -1):  # 前缀最长匹配（嵌套集目录优先）
+                if (hit := by_dir.get(parts[:n])) is not None:
+                    slug, is_course = hit
+                    break
+            if slug is None:  # 未登记文件：回退单层段取（孤儿语义不变）
+                slug = parts[1]
+                is_course = slug in {p.split("/")[-1] for p in course_paths}
+            ids, stems = credit.get(slug, (frozenset(), frozenset()))
+            if f.name in ("narration.md", "narration.en.md"):
+                spans = _line_spans(text, _narration_credit_lines(text, ids))
+            elif f.name == "storyboard.md":
+                spans = _line_spans(text, _storyboard_credit_lines(text, ids))
+            else:  # scenes/*.tsx：stem 级豁免——整文件是署源位（片头角标）
+                spans = [(0, len(text))] if f.stem in stems else []
+            patterns = [SITE_MARKER_RE] + ([SITE_WORD_RE] if is_course else [])
+            for pat in patterns:
+                for m in pat.finditer(text):
+                    if any(a <= m.start() < b for a, b in spans):
+                        continue  # 既定署源位（I-080 白名单登记处）
+                    msgs.append(
+                        f"FAIL 规则7：{rel} 出现课程站点标识「{m.group(0)}」"
+                        "（观众可见层除既定署源位外须匿名化，"
+                        "改法见模块 docstring 规则 7）"
+                    )
 
 
 def rule_next_ep_card(series_list: list[dict], msgs: list[str]) -> None:

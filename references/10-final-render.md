@@ -19,10 +19,7 @@ cd $P/video
 （2026-08-20 实测放弃）。实践口径：直接用 Remotion 默认并发（它已按 CPU 核数自适应）；
 仅当终渲耗时明显异常时，才对**单幕**做 `--frames=<区间>` 的小样对比来选 `--concurrency=N`。
 
-**⚠️ 渲染分两段，`Rendered N/N` 不等于完成**：先「渲帧」再「编码」，日志分别打
-`Rendered i/N` 与 `Encoded i/N`。只盯 `Rendered` 会在编码进行到 ~20% 时误判完成，此时
-`out/*.mp4` 是不完整产物（体积远小于最终值），拿去抽帧 QA 会得到假结论。判完成一律以
-编排层的 `>> render 完成` 标记（或进程退出）为准，勿以帧计数为准。
+**⚠️ 渲染分两段，`Rendered N/N` 不等于完成**：先「渲帧」再「编码」，日志分别打 `Rendered i/N` 与 `Encoded i/N`。只盯 `Rendered` 会在编码进行到 ~20% 时误判完成。骨架钉版的 Remotion 4.0.529 在编码期间不写终名：成片先写进程私有临时件，再写同目录的 `*.remotion-in-progress` 候选件，编码成功才改名到 `out/*.mp4`，中断时终名要么不存在、要么仍是上一版完整成片，只可能多出候选件残片；终名下已有上一版成片时，它在本轮编码期间原封不动，此时拿它去抽帧 QA 会得到假结论。仍在旧代骨架（Remotion 4.0.512）上的存量集直写终名，中断会留下体积远小于最终值的截断件。判完成一律以编排层的 `>> render 完成` 标记（或进程退出）为准，勿以帧计数为准。
 
 **耗时口径**（2026-08-21 实测，M4 / 25642 帧 / 14:14 成片 / 170 句配音）：
 
@@ -46,7 +43,7 @@ uv run --no-project $T/scripts/captions.py --project $P
 uv run --no-project $T/scripts/pipeline.py --project $P deliver
 ```
 
-**双语集（en 版）**：终渲 `pipeline.py --project $P render --final --lang en` → `out/final.en.mp4`；字幕 `captions --lang en` → `out/captions.en.{srt,vtt}`；归档 `deliver --lang en` → `<根>/<系列id>/<集标题> vN.en.mp4`（**版本号按语言独立**，与 zh 版互不抬号；标题暂仍取 series.json 的 zh 标题——英文标题字段属后续演进）。完成行按语言分打（`>> render 完成（en，…s）`），某语言失败不打该语言完成行。Agent 自动化抽帧自检一律走 Headless `qa_frames.py` / `remotion still`（严禁自动拉起可见浏览器窗口）；仅当用户显式要求人工交互预览英文版时才运行 `remotion studio --props='{"lang":"en"}'`。
+**双语集（en 版）**：终渲 `pipeline.py --project $P render --final --lang en` → `out/final.en.mp4`；字幕 `captions --lang en` → `out/captions.en.{srt,vtt}`；归档 `deliver --lang en` → `<根>/<系列id>/<集标题> vN.en.mp4`（**版本号按语言独立**，与 zh 版互不抬号；标题暂仍取 series.json 的 zh 标题——英文标题字段属后续演进），字幕按 `captions.en.{srt,vtt}` 同名带出为 `<集标题> vN.en.{srt,vtt}`。完成行按语言分打（`>> render 完成（en，…s）`），某语言失败不打该语言完成行。Agent 自动化抽帧自检一律走 Headless `qa_frames.py` / `remotion still`（严禁自动拉起可见浏览器窗口）；仅当用户显式要求人工交互预览英文版时才运行 `remotion studio --props='{"lang":"en"}'`。
 
 - [ ] `out/final.mp4`（1080p30，h264/aac192K；`remotion ffmpeg -i` 核流摘要）
 - [ ] `out/captions.srt` + `out/captions.vtt`
@@ -54,17 +51,17 @@ uv run --no-project $T/scripts/pipeline.py --project $P deliver
 - [ ] 全片逐幕抽帧复检 + `--last-n 6 --check`（时长在末次 TTS 后又位移过——edge 或克隆皆同，勿复用此前结论）
 - [ ] 交付时长以 `total_duration_in_frames`（timeline.py 纯函数）**现算**，登记时连复算式一起写（`= 23820 帧 @30fps = 794.00s` 形态）——勿抄上次输出/README/series.json 里的旧数字：四集曾统一短 2.19s（登记值取了音轨末点而非含 `tailSec` 的片尾），有复算式的那一集才对（ISSUE-171）
 - [ ] `pipeline.py check` 实测口径在预算窗内
-- [ ] deliver 归档副本（根路径已配置时）：`<根>/<系列id>/<集标题> vN.mp4`
+- [ ] deliver 归档副本（根路径已配置时）：`<根>/<系列id>/<集标题> vN.mp4`（同名 vN[.en].srt/.vtt 字幕一并带出；缺失打提示）
 - [ ] RSI 台账复查（非阻断）：制作中发现的 Skill 缺陷/改进已按 [RSI.md](../RSI.md) 登记台账；建模经验信号已追加 [建模手册](MODELING-PLAYBOOK.md) 候选区、候选区非空则启动策展子代理（均无则跳过）
 
 ## 交付归档（deliver）
 
-`out/final.mp4` 是**新鲜渲槽位**（重渲即覆盖、gitignored）；`deliver` 把成片复制进统一归档根 `<根>/<系列id>/<集标题> v<N>.mp4`——系列子目录与集标题取自 `$W/series.json`（发布顺序 SSOT），版本号扫目录自增：首投 v1，**内容变化才升版**，同字节重投打印跳过不产生重复副本；改题后新题另起 v1、旧版本原样保留。
+`out/final.mp4` 是**新鲜渲槽位**（重渲即覆盖、gitignored）；`deliver` 把成片复制进统一归档根 `<根>/<系列id>/<集标题> v<N>.mp4`——系列子目录与集标题取自 `$W/series.json`（发布顺序 SSOT），版本号扫目录自增：首投 v1，**内容变化才升版**，同字节重投打印跳过不产生重复副本；改题后新题另起 v1、旧版本原样保留。成片落位的同段把 out/ 下 captions[.en].{srt,vtt} 按同名带出（缺失格式打提示且不阻塞成片交付）。
 
 - **配置渠道**：`--root ~/Documents/video`（一次性 / prompt 指定）或 `export VIBE_VIDEO_DELIVER_ROOT=~/Documents/video`（持久统一配置，可写 shell profile / Claude Code settings env）。根路径是机器属性，不写进受版本控制的 toml（同 tts.server / tts-store 立场）；两渠道皆无时 deliver 大声退出并列出用法。
 - **agent 契约**：用户在 prompt 中给出目标路径时，`render --final` 成功后**显式**执行 `pipeline.py --project $P deliver --root <路径>`，并建议用户以 env 固化。`render --final` 刻意不自动串联 deliver——本规格把编排层 `>> render 完成` 标记钉为判完成唯一信号，串联外部写操作会在失败时产生「标记已打 + 退出码非零」的混合信号。
 - 先 `deliver --dry-run` 预览目的地与下一版本号，确认后再实投。
-- **收尾关服务与浏览器终扫（RSI-033）**：deliver 成功后，按 [07-tts-voice.md](./07-tts-voice.md)「服务生命周期」判在用并关闭 IndexTTS 服务端（同机无其他使用者时），并执行一次 `uv run --no-project $T/scripts/pipeline.py --project $P doctor --clean-browsers`（详见 [PIPELINE.md §十](./PIPELINE.md)）回收任何 `ppid=1` 的自动化 Chrome 孤儿进程（含 Headless 与自动化可见实例，不动用户日常 Chrome）——制片会话不留常驻服务、不留浏览器孤儿进程。
+- **收尾关服务与浏览器终扫（I-033）**：deliver 成功后，按 [07-tts-voice.md](./07-tts-voice.md)「服务生命周期」判在用并关闭 IndexTTS 服务端（同机无其他使用者时），并执行一次 `uv run --no-project $T/scripts/pipeline.py --project $P doctor --clean-browsers`（详见 [PIPELINE.md §十](./PIPELINE.md)）回收任何 `ppid=1` 的自动化 Chrome 孤儿进程（含 Headless 与自动化可见实例，不动用户日常 Chrome）——制片会话不留常驻服务、不留浏览器孤儿进程。
 
 ## 平台合规（发布前自查）
 
@@ -84,13 +81,13 @@ git 只带走入库字节——`out/` 渲染产物、archify 的 mp4/末帧 PNG�
    录制器要起 Remotion 打包浏览器，`node_modules` 半残会在录制中途裸 traceback。构建许可配在
    `video/pnpm-workspace.yaml` 的 `allowBuilds`——加 `--ignore-workspace` 会把它一并忽略，
    直接以 `ERR_PNPM_IGNORED_BUILDS` 中断安装留下半残。
-3. **TTS 恢复（按引擎分派，RSI-040）**：
+3. **TTS 恢复（按引擎分派，I-040）**：
    - **edge 终声集**（合法路径，见 [07「两档生命周期」](07-tts-voice.md)）：无需 IndexTTS
      服务，原参数重跑 `pipeline.py tts`（秒级幂等回收）。
    - **indextts 集**：先起 IndexTTS 服务（[VOICE-CLONING §二](VOICE-CLONING.md)）→
      `pipeline.py tts --plan` 对账——**零待合成**：原参数照带 `--final-voice` 重跑
      `pipeline.py tts`（机器级 tts-store 按 digest 逐句回收、整集零重合成，缓存口径见
-     [VOICE-CLONING §六](VOICE-CLONING.md)；RSI-040 延续条款：恢复操作照带授权即可）；
+     [VOICE-CLONING §六](VOICE-CLONING.md)；I-040 延续条款：恢复操作照带授权即可）；
      **有待合成**（store 丢失即整集重合成）＝新的一次显式要求，先向本人确认再跑。
      换 worktree 须先从旧工作区/私有录音恢复 `voices/` 并过 `refs.py verify`（参考音频
      不随 git 走）；换机则随行拷贝 tts-store 目录（或以 `VIBE_VIDEO_TTS_STORE` 指位）。

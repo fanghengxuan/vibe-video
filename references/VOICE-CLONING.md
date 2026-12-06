@@ -18,13 +18,13 @@
 
 ## 一、总览与架构
 
-**能力**：用一段 **10–14 秒**（硬上限 15 秒）的本人录音作为参考音色，零样本（zero-shot）克隆出本人音色，逐句合成整集配音；并通过情感向量注入轻快、自信、正能量等风格。整集克隆合成**须本人显式点名**（`--final-voice` 具名授权，RSI-040 人为触发原则见 [07-tts-voice.md](./07-tts-voice.md)；zh/en 每语言各算一次独立要求）；整集要跑数小时，故**定稿前先用单句小样试听择优**（§5.1），再全量合成（§5.2）。
+**能力**：用一段 **10–14 秒**（硬上限 15 秒）的本人录音作为参考音色，零样本（zero-shot）克隆出本人音色，逐句合成整集配音；并通过情感向量注入轻快、自信、正能量等风格。整集克隆合成**须本人显式点名**（`--final-voice` 具名授权，I-040 人为触发原则见 [07-tts-voice.md](./07-tts-voice.md)；zh/en 每语言各算一次独立要求）；整集要跑数小时，故**定稿前先用单句小样试听择优**（§5.1），再全量合成（§5.2）。
 
 **架构**（管线脚本轻依赖 与 重型推理环境 完全解耦）：
 
-![声音克隆双侧架构：skill 侧 pipeline 轻依赖脚本（tts.py 整集逐句 / tts_sample.py 单句小样）经 HTTP 127.0.0.1:8766 调用 ~/tools/index-tts 重依赖推理侧（FastAPI 服务 → IndexTTS-2.5 常驻模型 MPS 串行推理 → 22.05kHz WAV → MP3 编码回传），产出 {id}.mp3 + manifest.json 与 .temp/voice-samples 试听小样。](https://github.com/ThreeFish-AI/negentropy/blob/master/docs/assets/architecture/apps/voice-cloning--architecture-dark.png)
+![声音克隆双侧架构：skill 侧 pipeline 轻依赖脚本（tts.py 整集逐句 / tts_sample.py 单句小样）经 HTTP 127.0.0.1:8766 调用 ~/tools/index-tts 重依赖推理侧（FastAPI 服务 → IndexTTS-2.5 常驻模型 MPS 串行推理 → 22.05kHz WAV → MP3 编码回传），产出 {id}.mp3 + manifest.json 与 .temp/voice-samples 试听小样。](../docs/diagrams/voice-cloning--architecture/voice-cloning--architecture-dark.png)
 
-> 图源（可 diff 文本，存于源仓）：[`voice-cloning--architecture.mmd`](https://github.com/ThreeFish-AI/negentropy/blob/master/docs/assets/mermaid/apps/voice-cloning--architecture.mmd) · 交互版（下载到本地打开）：[`voice-cloning--architecture.html`](https://github.com/ThreeFish-AI/negentropy/blob/master/docs/assets/architecture/apps/voice-cloning--architecture.html)
+> 图源（可 diff 文本）：[`voice-cloning--architecture.mmd`](../docs/diagrams/voice-cloning--architecture/voice-cloning--architecture.mmd) · 交互版（下载到本地打开）：[`voice-cloning--architecture.html`](../docs/diagrams/voice-cloning--architecture/voice-cloning--architecture.html)
 
 **契约不变**：无论哪个引擎，输出仍是 `<工程>/video/public/audio/{id}.mp3` 与 `manifest.json`（`durationSec` 为实测时长），下游（Remotion 场景、字幕、抽帧 QA）零改动。
 
@@ -58,12 +58,14 @@ uv run hf download IndexTeam/IndexTTS-2.5 --local-dir checkpoints
 
 ### 2.3 启动推理服务
 
+服务脚本住 [vibe-tts 仓](https://github.com/ThreeFish-AI/vibe-tts)（TTS 机制 SSOT），下文 `$VIBE_TTS` = vibe-tts skill 根（定位顺序 `VIBE_TTS_HOME` → `~/.claude/skills/vibe-tts`，完整表见 [PIPELINE.md「环境变量」节](PIPELINE.md)）。需要 QwenEmotion（`--emo-text`）的服务仍用下方手工命令（`vibe_tts.py server start` 不接受 `--use-qwen-emo`，且它读 vibe-tts 侧 `VIBE_TTS_INDEX_TTS_ROOT` / `VIBE_TTS_INDEXTTS_SERVER`，与本仓 `VIBE_VIDEO_INDEX_TTS_ROOT` / `INDEXTTS_SERVER` 各读各的，见 vibe-tts 仓 `references/ENV.md`）；无需情感档时 `$VIBE_TTS/scripts/vibe_tts.py server start` 可一键拉起。
+
 在 index-tts 根目录（`~/tools/index-tts` 为默认位置，工具侧可经 `VIBE_VIDEO_INDEX_TTS_ROOT` 覆盖）：
 
 ```bash
 cd ~/tools/index-tts
 uv run --frozen --with fastapi --with uvicorn --with soundfile --with numpy --with lameenc \
-    python $T/scripts/tts_server.py \
+    python $VIBE_TTS/scripts/vibe_tts_server.py \
     --model-dir checkpoints --indextts-version 2.5 --host 127.0.0.1 --port 8766 \
     [--use-qwen-emo]   # 可选：加载 QwenEmotion（0.6B，约 +1.5 GB 内存），启用 --emo-text 自然语言情感
 ```
@@ -92,8 +94,9 @@ uv run --frozen --with fastapi --with uvicorn --with soundfile --with numpy --wi
 ```bash
 # 判在用（两查皆空才可关）：他人连接 or 他人合成进程
 lsof -nP -iTCP:8766 -sTCP:ESTABLISHED
-pgrep -fl "scripts/tts.py|tts_sample.py|tts_bench.py"
-# 关闭：按端口只关这一个实例（勿 pkill -f tts_server.py——会连带杀掉 8767 上他人的第二个 tts_server.py 实例）
+pgrep -fl "scripts/tts.py|tts_sample.py|tts_bench.py|vibe_tts.py"
+# 关闭：优先 vibe_tts.py server stop（按端口、连续空闲才停，忙则起有界 watchdog 巡到空闲，见 07「服务生命周期」）
+#   vibe-tts 未挂载时退回按端口只关这一个实例（勿 pkill -f vibe_tts_server.py——会连带杀掉 8767 上他人的第二个服务实例）
 lsof -ti tcp:8766 -sTCP:LISTEN | xargs kill
 ```
 
@@ -248,7 +251,7 @@ uv run --no-project --with soundfile --with numpy \
 
 0.5–2.0（>1 变慢、<1 变快）。仅 v2.5 支持；`--emo-vector` 模式默认 1.0（手动传 df 需服务为 v2.5）。
 
-**整集校准走配置通道**（RSI-044）：per-episode 的语速校准值声明在分集 `pipeline.toml` 的 `tts.duration_factor`（编排入口自动透传本参数，勿在命令行另写；取值域同上，显式值进缓存摘要）。本节余下内容是参数语义与试听方法论，**数值决策（选哪档）仍以实测为准**。
+**整集校准走配置通道**（I-044）：per-episode 的语速校准值声明在分集 `pipeline.toml` 的 `tts.duration_factor`（编排入口自动透传本参数，勿在命令行另写；取值域同上，显式值进缓存摘要）。本节余下内容是参数语义与试听方法论，**数值决策（选哪档）仍以实测为准**。
 
 **它改的是什么**：S2M 阶段的时间轴重采样（`infer_v2_5.py:832`，`F.interpolate(mode='nearest')` 把已生成完的语义 token 序列拉伸/压缩到目标梅尔帧数；常数 1.72 = 梅尔帧率 86.13 ÷ 语义特征帧率 50）。因此语速与总时长是同一件事、无法解耦，且**整段均匀**伸缩。它**不做**信号域重采样、`f0_condition: false`，故不会出现「花栗鼠」式音高偏移；也**不消耗** mel token 预算（放慢语速不会提高溢出风险）。
 
@@ -291,7 +294,7 @@ GPT 声码段的束搜索宽度，**缺省随风格**（多数预设 1、`sunny-
 
 5. **最后定束宽**：想让语气更"稳/可信"就上 3 束（`--style sunny-steady`），代价是整集墙钟 ×2–5；赶工或改稿频繁期用 1 束的 `sunny`。
 
-**推荐位（2026-09-25 起）**：默认 **`story`（段落演绎，§4.5）**——逐句档里 `sunny`（明快阳光）是备选：改稿频繁期可用它快速迭代（块缓存改一句重录整块，逐句缓存改一句只重录一句），定稿再回 `story`。`sunny-steady` 为 14 个存量集的锁定档，不再推荐新集使用。以上均配 `$V/me-bright.wav`。**任何情况下都先跑小样确认，再全量合成**（全量合成另须本人显式点名——`--final-voice`，RSI-040）。
+**推荐位（2026-09-25 起）**：默认 **`story`（段落演绎，§4.5）**——逐句档里 `sunny`（明快阳光）是备选：改稿频繁期可用它快速迭代（块缓存改一句重录整块，逐句缓存改一句只重录一句），定稿再回 `story`。`sunny-steady` 为 14 个存量集的锁定档，不再推荐新集使用。以上均配 `$V/me-bright.wav`。**任何情况下都先跑小样确认，再全量合成**（全量合成另须本人显式点名——`--final-voice`，I-040）。
 
 ### 4.5 段落演绎（story 档，默认）与配音台本
 
@@ -300,13 +303,15 @@ GPT 声码段的束搜索宽度，**缺省随风格**（多数预设 1、`sunny-
 - **块划分**：幕界 + 台本块起点为硬边界；其余自动划分（按位置切 6 句定长窗、1 句尾窗并入前窗，窗内 ≤3 句、≤90 字取可行的最少块数）；台本块超限被拆开时，子块沿用块首情绪。块文本按原稿标点拼接，`，：、——` 结尾原样保留（续接语气），无标点结尾才补 `。`（收引号/括号不算末字，`！”` 按 `！` 判定）。EN 未验证，story 档下自动回退逐句。
 - **块情绪**：台本 `[block.<句id>] emo = "afraid:0.18,surprised:0.12"`（方向归一 Σ=1，强度＝预设 α0.28，可 `alpha=` 覆盖）；无台本块用预设向量（happy 1/3 + surprised 2/3）。
 - **表演标点**：`[say] <句id> = "…"` 只进合成文本（校验与正文去标点全等，`——` 计入标点；字幕不动；读法陷阱门同扫 say 文本）；story 档下 `……` 保留为 `…`（上游按标点给拖长停顿，`tts_sample --style story` 小样同口径）。
-- **台本文件**：`script/narration.cues.toml`，**写稿阶段与 narration.md 一同产出**（[references/03](./03-narration.md) 规约）；`build_narration.py` 校验后落进 narration.json（`blockStart`/`cue`/`ttsText`），无台本文件时输出不因台本而变（RSI-015 起幕/beat 首句另落 beatStart，对拍除该键外逐字节一致）。
+- **台本文件**：`script/narration.cues.toml`，**写稿阶段与 narration.md 一同产出**（[references/03](./03-narration.md) 规约）；`build_narration.py` 校验后落进 narration.json（`blockStart`/`cue`/`ttsText`），无台本文件时输出不因台本而变（I-015 起幕/beat 首句另落 beatStart，对拍除该键外逐字节一致）。
 - **停顿**：切分时句界静音正中丢弃恰好 `sentenceGapSec`，时间轴再加回同值 ⇒ 听感＝自然停顿原值；块末尾垫 0.18s + 0.32s 句距 ＝ 0.5s 块间停顿。**不改时间轴、不改 frozen 模板。**
 - **缓存**：块＝缓存单位（摘要含块后缀）——**改一句重录整块**（无台本段偶尔连带同窗邻块，至多 7 句；14 集对拍 94.7% 仅本块）；插/删句会重排同一段内其后各窗——台本块起点是硬边界，可把波及收在段内；seed 固定 4242（定档 take 可复现）。
 - **换 take（重掷）**：块是重掷单位——台本 `[take] <句id> = N`（1–999）把该句所在块的种子 +N，只重录这一块；定稿值留在台本，即可复现的 canonical（同块只许一条，`--plan` 即报错）。`--seed-offset` 叠加在全局种子上，是**整集口径**（全部块换摘要、整集重录，`.engine` 签名不含 seed、护栏不拦），只用于整集 A/B。
-- **重制存量集**（旧档 → story）：改 pipeline.toml `style = "story"` + 补写该集 cues.toml + 显式 `--allow-voice-switch --final-voice`（后者＝本人显式点名的具名授权，RSI-040）。
+- **重制存量集**（旧档 → story）：改 pipeline.toml `style = "story"` + 补写该集 cues.toml + 显式 `--allow-voice-switch --final-voice`（后者＝本人显式点名的具名授权，I-040）。
 - `--steady` 与 story 冲突（逐句升束 vs 一个请求一块），硬拒；显式 `--num-beams` 仍可。EN 版回退逐句，`--steady` 照常可用。
 - 切分失败自动逐句兜底（沿用块情绪、尾垫只给末句；产物仍按块成员摘要缓存，复跑直接命中；当次 manifest 标 `blockSplit: "fallback"`）；服务端 `/health` 的 `supports_blocks` 预检——IndexTTS-2 与上游 low_vram 路径（CUDA 显存 <10 GB 自动开启，`/health` 回报 `low_vram`）不支持且重启不会变，报错点名成因并给出换档出路（本集改逐句档 `sunny`）；仅字段缺失才提示服务端代码过旧。
+- **切分完整性验收（切对句数 ≠ 切对句界）**：客户端只校验 `split == ok` 与切出句数 = 句数，切点落在哪里没有判据。句尾停顿偏短的 take，切点可能落到下一句的句内逗号上：下一句的开头被并进上一句 mp3、下一句 mp3 缺首，而 `--plan`（只对账摘要）与 manifest 的 `blockSplit`（只标 fallback）都不体现。条件：story 档每集交付前，全部多句块切出的句必须过一遍；换 take、改稿等重录之后只查重录过的块，单句块与逐句兜底没有句界、不在此列。做法：按 §5.4 c) 的无偏 ASR 纪律（不传 `initial_prompt`）逐句转写切出的 mp3，核对句首没有上一句的尾巴、句尾没有下一句的开头。坑位：转写与逐字稿比不要看字符错误率，同音字与繁体输出会打成假失败，先繁转简再按无调拼音比，只判有没有串入邻句内容。
+- **串句块的处置**：先换 take，在台本写 `[take] <句id> = N` 重录该块（不同 take 切分好坏不同，要在多条 take 间逐句核对后择一）。反复切错的句改作单句块：给该句写一条 `[block.<句id>]`，其后一句原本不是块起点、且与它同幕时再给它补一条，`emo` 照抄原块情绪（原块是自动划分的写 `happy:1,surprised:2`，归一后即预设向量；原块台本写有 `alpha=` 时 `alpha=` 一并照抄，漏写即回落预设强度（口径见上方「块情绪」条），同一句改块前后强度不一致）；改完 `build` 再跑。单句块没有句界可切，切分稳定。代价与坑位：该块比块内切出的同句多出约半秒首尾静音（story 档制片实测；块末尾垫见上方「停顿」条，其余是起音前的静音不再被句界切掉）；只给该句写一条时它并不单成一块，会把后面的句子带进新块、句界照旧；其后一句从此成为块起点，它和后面的句子重新成块（到幕界或下一个台本块起点为止），块界变了的块都要重录。
 
 ## 五、小样试听与逐集合成
 
@@ -414,7 +419,7 @@ cd $P   # 工程内薄包装等价于中心脚本；风格取 5.1 试听定稿�
 uv run --no-project --with mutagen scripts/tts.py --engine indextts \
     --ref <样本绝对路径>/me-bright.wav --style sunny --plan
 
-# 1) 全量合成（--final-voice＝本人显式点名的具名授权，RSI-040）
+# 1) 全量合成（--final-voice＝本人显式点名的具名授权，I-040）
 uv run --no-project --with mutagen scripts/tts.py --engine indextts --final-voice \
     --ref <样本绝对路径>/me-bright.wav --style sunny
 ```
@@ -467,7 +472,7 @@ uv run --no-project --with mutagen scripts/tts.py --engine indextts \
 cd video && pnpm run render:draft && pnpm run render   # render 脚本定义在 video/package.json
 ```
 
-引擎/风格/样本任一变化都会改写每句时长，合成后**必须重跑草渲**让 Remotion 时间轴重算。edge ↔ indextts 换档同理＝digest 全异、整集重录：**授权与变化是两道闸**——`--final-voice`（RSI-040 人为触发，每次实跑都在场）+ `.engine` 护栏（须显式 `--allow-voice-switch`），预算门实测口径在换档中间态自动让路、重配完成即恢复；完整重配流程见 [07-tts-voice.md](./07-tts-voice.md)「重配」。
+引擎/风格/样本任一变化都会改写每句时长，合成后**必须重跑草渲**让 Remotion 时间轴重算。edge ↔ indextts 换档同理＝digest 全异、整集重录：**授权与变化是两道闸**（`--final-voice` + `--allow-voice-switch`，分工见 [07-tts-voice.md](./07-tts-voice.md)「重配」）；预算门实测口径在换档中间态自动让路、重配完成即恢复，完整流程见同节。
 
 ### 5.4 take 验收与重掷协议（句尾英文词 · 标注 + 重掷 + 无偏验证）
 
@@ -482,6 +487,8 @@ cd video && pnpm run render:draft && pnpm run render   # render 脚本定义在 
 **d) tts-store 陷阱（继承是中性的）**：坏 take 同样按 digest 逐代继承——187/187 句恢复零重合成 = 缺陷一并继承；库按 digest 内容寻址、跨 worktree 共享，**换新 worktree 重建时继续继承任何既有缺陷 take**，修复须显式重掷或加标注换 digest。**撤销标注会使 digest 回退旧值、静默恢复历史坏 take**——死 digest 下的已知坏 take 应**改名隔离**（`<句id>.<digest12>.mp3` → `*.bad-<标签>` 留档，`.sha` 邻档同步改名，不删除）；恢复/重建后对该句抽检。
 
 **同型句排查**：本集所有「句尾英文词收尾」的句子（如 p1-16 / p1-24 / p6-23）逐一跑 §c 无偏转写抽检，干净的不扩改。
+
+**story 块切分完整性**（句数对、句界错，下一句开头串进上一句 mp3）是另一类 take 缺陷：验收口径与处置（换 take、改作单句块）住 §4.5 的「切分完整性验收」与「串句块的处置」两条，不在此复制；本节 c) 的无偏 ASR 纪律对它同样适用。
 
 
 ## 六、缓存与幂等
@@ -516,13 +523,13 @@ cd video && pnpm run render:draft && pnpm run render   # render 脚本定义在 
 | 报「情感来源互斥，只能给一个」 | 同时给了 `--emo-vector`/`--emo-ref`/`--emo-text` 中的两个以上 | 三者择一（上游会把向量与音频共同混合，但 `emo_alpha` 会被消费两次，故本管线显式拒绝，见 §四） |
 | 生成音色「不像我」 | 样本质量问题 | 按 §三 重录/重裁：换更干净段落、保证单说话人、10–14s（先跑 `prospect_ref.py --accept` 过保真度） |
 | 长句合成失败 | 超时（HTTP_TIMEOUT=600s） | 重跑（缓存续传）；超长句在逐字稿层面拆句 |
-| edge 模式失败 | 网络 | 与历史行为一致（重试 4 次后报错） |
+| edge 模式失败 | 网络 | 重试 4 次后报错，直接重跑即可（失败不留半截 mp3，终名要么完整要么不存在）；文案含「edge 合成失败（已重试 4 次）」，403 时附升级 edge-tts 或走 `HTTPS_PROXY` 的提示，空文本直接拒绝 |
 
 ## 八、许可与合规
 
 - **模型许可**：IndexTTS-2.5 按 [bilibili 模型使用许可协议](https://github.com/index-tts/index-tts/blob/main/LICENSE)（bilibili Model Use License）发布——**个人/研究用途可用；商用需联系 indexspeech@bilibili.com**。制作对外发布的视频前请自行评估许可范围。
 - **声音权利**：克隆他人声音必须获得本人书面同意；`$V/`（工作区 `voices/`）下样本已被工作区根 `.gitignore` 忽略，绝不入库。
-- **edge-tts 义务**：edge-tts 为微软服务免费接口，成品需遵守微软服务条款；全程（含终渲与交付）草声默认走 edge（RSI-034 两档策略），克隆仅本人显式点名（`--final-voice`，RSI-040 人为触发），见 07-tts-voice.md。
+- **edge-tts 义务**：edge-tts 为微软服务免费接口，成品需遵守微软服务条款；全程（含终渲与交付）草声默认走 edge（I-034 两档策略），克隆仅本人显式点名（`--final-voice`，I-040 人为触发），见 07-tts-voice.md。
 
 ## 九、备选方案与参考文献
 

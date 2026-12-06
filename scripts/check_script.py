@@ -10,11 +10,11 @@
     （淡入淡出必须花在既有静默里，时间轴零位移的前提）；
   4. 读法陷阱：上游中文归一化实测会读错的写法（4 位年份带空格、三段版本号、
      数字区间连字符、±、10x、整句无汉字…）——见 READING_TRAPS，每条都附实测输出。
-  5. zh 字幕单行宽度（RSI-024）：frozen 模板对 zh 恒单行 + 字号下限 30px +
+  5. zh 字幕单行宽度（I-024）：frozen 模板对 zh 恒单行 + 字号下限 30px +
      nowrap，全角当量超 floor(1528/30)=50 即物理溢出画布——上限钉进门里
      而不是钉在稿风里（旧代可折行模板点名跳过）。
 
-**双语（--lang en，RSI-004）**：语言无关门（分镜覆盖/淡入/场景互比/动效互比）
+**双语（--lang en，I-004）**：语言无关门（分镜覆盖/淡入/场景互比/动效互比）
 只在主稿执法——分镜与场景代码是 zh 主稿的派生物，en 按句 id 复用，重复执法
 只会双报同源错。en 门集见 check_translation：对齐（与主稿句 id 1:1）、基线锁
 （译稿失鲜）、文本形态（禁汉字 / 必含拉丁字母 / 禁全角标点——防上游
@@ -23,11 +23,11 @@ words_per_min 对 narration.en.target_minutes 窗口（缺省点名跳过，不�
 --check-scenes --lang en 附未翻译画面文字报告（scenes/*.tsx 中未走 <L zh en> /
 t({zh, en}) 双语对的含汉字字面量，WARN-only）。
 
-画面文字复述口播门（RSI-007，FAIL，**缺省执法、无需 flag**——忘带 flag = 检查面
+画面文字复述口播门（I-007，FAIL，**缺省执法、无需 flag**——忘带 flag = 检查面
 静默缩小，同 ISSUE-168）：场景代码里与口播逐字相同的画面文字，与烧录字幕叠成
 同屏两层。语言相关门，zh / en 各自对本语言字幕面执法；--pre-tts 不跑（场景未写）。
 
-theme 死字符串门（RSI-043，FAIL，**缺省执法、无需 flag**）：`'theme.bgDeep'`
+theme 死字符串门（I-043，FAIL，**缺省执法、无需 flag**）：`'theme.bgDeep'`
 带引号 = 字符串字面量而非常量引用——非法 CSS 色值被浏览器静默丢弃（背景透明），
 tsc 放行（style 值类型是 string），色值探针也失明（ep1 实锤 12 处、8 轮门全绿）。
 语言无关，只在主稿执法；--pre-tts 不跑（场景未写）。
@@ -44,8 +44,9 @@ video/src/motion/hooks.ts 的 use* 导出**派生**，单一事实源不复制�
 动效列是意图摘要而非全量清单。
 
 可选 --pre-tts（TTS 前置门）：只跑**不需要分镜**的检查——时长预算（估算口径；
-manifest 若在则含实测口径）+ 读法陷阱 + 发音标注合法性（build_narration 已在
-生成期拦非法标注，此处对 narration.json 再收口一遍）+ zh 字幕单行宽度。
+manifest 若在且与现稿一致才含实测口径，过期即点名跳过（I-122））+ 读法陷阱 +
+发音标注合法性（build_narration 已在生成期拦非法标注，此处对 narration.json
+再收口一遍）+ zh 字幕单行宽度。
 两遍法草稿遍（A 遍）写完
 稿就要排配音、storyboard.md 尚未写——本模式在 storyboard.md 缺失时照常完成并
 以 0 退出；storyboard 相关的覆盖性/淡入/场景互比在此模式下一律跳过。
@@ -55,7 +56,7 @@ manifest 若在则含实测口径）+ 读法陷阱 + 发音标注合法性（bui
 与门混跑会让退出码语义含混，多音字表只针对中文）。退出码恒 0；句中带非法
 标注时点名但不判死（标注合法性的执法在 --pre-tts 面）。
 
-可选 --pron-gate（RSI-014，门）：在候选报告之上，把「语义规则命中而句中该
+可选 --pron-gate（I-014，门）：在候选报告之上，把「语义规则命中而句中该
 occurrence **无任何标注**」升为 FAIL。字典级确定的语境（每行/单选行/银行）
 不该等复听——jev 集全片 26 处「行(háng)」被读成 xíng（v1＝negentropy 37692b45d；
 修复 8974c2f3f 标 27 处），候选报告全程零拦截、
@@ -65,7 +66,7 @@ occurrence **无任何标注**」升为 FAIL。字典级确定的语境（每行
 本 flag）仍为报告。与 --pre-tts / --term-density / --lang en 互斥（规则表
 只针对中文）；--json/--check-scenes/--check-motion 属内容门面，同样互斥。
 
-可选 --term-density（RSI-015，WARN 级）：④B 密度预算的机器面——逐 beat 统计
+可选 --term-density（I-015，WARN 级）：④B 密度预算的机器面——逐 beat 统计
 **首现术语**个数（>2 报 WARN）、逐幕汇总（>8 报 WARN），超出须拆 beat 或用
 白话替代消术语。术语两面：`--terms 逗号清单` 显式声明（中文术语系统由 ④B
 评审员圈定后喂入——机器分不出「集中度」是不是术语，声明优于猜测）＋拉丁
@@ -73,7 +74,7 @@ occurrence **无任何标注**」升为 FAIL。字典级确定的语境（每行
 beatStart（build 派生，幕内空行 = 一个 beat）；旧版产物缺失该键时 beat 级
 点名跳过、幕级照跑。与 --lang en 互斥（英文稿整句拉丁字母，密度口径无意义）。
 
-p0-01 开篇钩子句式 WARN（RSI-039，WARN 级）：首句不以 zh「这是/这不是」、
+p0-01 开篇钩子句式 WARN（I-039，WARN 级）：首句不以 zh「这是/这不是」、
 en "This is" 起头即点名——句式是可机械判定的显性面，留存力/主干关联/引子精度
 仍是语义判据，执法主体 = ④ 评审门（不 FAIL，避免机械门越权替评审）。挂
 --pre-tts、--lang en 与 zh 完整门三路。
@@ -95,13 +96,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # noqa: E402
 import config  # noqa: E402 - 同目录模块，须在 sys.path 注入之后
 import langs  # noqa: E402
 from build_narration import read_lock, stale_ids  # noqa: E402
-from pron_marks import scan_candidates, semantic_missing, strip_marks, validate  # noqa: E402
+from pron_marks import (  # noqa: E402 - 同目录模块，须在 sys.path 注入之后
+    HAN_RE,
+    scan_candidates,
+    semantic_missing,
+    strip_marks,
+    validate,
+)
+from storyboard import (  # noqa: E402 - 分镜表行解析唯一实现；第二解析器即 split-brain
+    SCENE_OF_RE,
+    parse_storyboard,
+)
 from timeline import load_constants, total_duration_in_frames  # noqa: E402
 
-#: 分镜表行：| 镜号 | 句区间 | 画面 | 动效 |。镜号形如 `0-A`/`2-B2`。
-ROW_RE = re.compile(r"^\|\s*(\d+-[A-Z]\d*)[^|]*\|([^|]*)\|([^|]*)\|")
-#: 句区间单元格：`p0-01..03`（右端可为裸编号，须补幕前缀）、`p6-06a..06d`、单句 `p6-07`。
-SPAN_RE = re.compile(r"^\s*(p\d+-[0-9a-z-]+(?:\.\.[0-9a-z-]+)?)\s*([^|]*)$")
 #: 场景组件里的 beat 调用。实际形如 `w('p0-01', 'p0-04')`（各场景统一先定义
 #: `const w = (fromId, toId?) => beatWindow(scene.sentences, scene.from, …)` 再使用），
 #: 故匹配任意 `\w(...)` 调用并要求参数为 1–2 个单引号句 id。
@@ -111,8 +118,6 @@ SCENE_CALL_RE = re.compile(r"\bw\(\s*'([a-z0-9-]+)'(?:\s*,\s*'([a-z0-9-]+)')?\s*
 #: at()/dur() 引用不在任何形态断言内——p1-23 跳号句嵌套窗 tsc 与覆盖门全放行、
 #: 渲染期才抛。此正则把那类引用拉进同一存在性门。
 SCENE_ANCHOR_RE = re.compile(r"\b(?:at|dur)\(\s*'([a-z0-9-]+)'\s*\)")
-#: 幕名（P0/P1/…）从句 id 前缀还原
-SCENE_OF_RE = re.compile(r"^(p\d+)-")
 
 
 def fail(msgs: list[str], text: str) -> None:
@@ -121,48 +126,6 @@ def fail(msgs: list[str], text: str) -> None:
 
 def warn(msgs: list[str], text: str) -> None:
     msgs.append(f"WARN {text}")
-
-
-def _rows(path: Path) -> list[tuple[str, str, str]]:
-    """→ [(镜号, 句区间单元格, 画面单元格)]。行集 = 镜号/句区间/画面三列齐全的行。
-
-    画面列在此一并取出：覆盖门（check_archify_coverage）的分镜声明对账要读它，
-    单独再写一个行正则就是第二解析器——分叉即 split-brain。"""
-    out: list[tuple[str, str, str]] = []
-    for raw in path.read_text(encoding="utf-8").splitlines():
-        if m := ROW_RE.match(raw):
-            out.append((m.group(1), m.group(2), m.group(3)))
-    return out
-
-
-def parse_storyboard(path: Path) -> list[tuple[str, str, str, str]]:
-    """返回 [(镜号, 起句id, 止句id, 区间单元格原文)]。单元格原文含「尾」= 刻意压尾标注。"""
-    beats: list[tuple[str, str, str, str]] = []
-    for beat_id, span_cell, _visual in _rows(path):
-        sm = SPAN_RE.match(span_cell)
-        if not sm:
-            continue
-        span, cell = sm.group(1), (sm.group(1) + sm.group(2))
-        if ".." in span:
-            left, _, right = span.partition("..")
-            # 右端可为裸编号（p0-01..03）——须补幕前缀，否则永远匹配不到句子
-            if not right.startswith("p"):
-                scene = SCENE_OF_RE.match(left).group(1)  # type: ignore[union-attr]
-                right = f"{scene}-{right}"
-        else:
-            left = right = span
-        beats.append((beat_id, left, right, cell))
-    return beats
-
-
-def parse_storyboard_visual(path: Path) -> list[tuple[str, str]]:
-    """→ [(镜号, 画面列原文)]。行集与 parse_storyboard 完全一致（同一 _rows + SPAN_RE
-    过滤，索引按序对齐）——覆盖门从画面列抽 `·**archify …**` 声明。"""
-    out: list[tuple[str, str]] = []
-    for beat_id, span_cell, visual in _rows(path):
-        if SPAN_RE.match(span_cell):
-            out.append((beat_id, visual))
-    return out
 
 
 def check_coverage(
@@ -202,8 +165,32 @@ def check_coverage(
         warn(msgs, f"分镜覆盖的幕 {beat_nums} 与 narration 的幕 {scene_nums} 不一致")
 
 
+def manifest_drift(
+    m_items: list[dict], items: list[dict]
+) -> tuple[list[str], list[str], list[str]]:
+    """manifest 相对现稿的过期面 → (现稿新增的句 id, manifest 多出的句 id, 送合成文本
+    变了的句 id)，三表各自排序。
+
+    比较键取「送合成文本」`ttsText or text`（与 tts.py 的合成取值同式）：manifest 每行
+    是合成时 narration.json 该句原样加 durationSec，三类差异都说明音频是旧稿的——
+    句集与时长都不代表现稿。句序调整不在此列（句集与时长都不变，实测窗仍有效）。"""
+    cur = {i["id"]: i.get("ttsText") or i["text"] for i in items}
+    old = {i["id"]: i.get("ttsText") or i["text"] for i in m_items}
+    return (
+        sorted(set(cur) - set(old)),
+        sorted(set(old) - set(cur)),
+        sorted(s for s in set(cur) & set(old) if cur[s] != old[s]),
+    )
+
+
 def check_budget(
-    root: Path, items: list[dict], cfg: dict, msgs: list[str], lang: str = langs.PRIMARY
+    root: Path,
+    items: list[dict],
+    cfg: dict,
+    msgs: list[str],
+    lang: str = langs.PRIMARY,
+    *,
+    pre_tts: bool = False,
 ) -> None:
     """时长预算门（估算 + 实测），窗口与语速单位经 config.for_lang 视图取。
 
@@ -212,11 +199,14 @@ def check_budget(
     窗口**（英文稿的合理窗与中文不同，静默继承等于造出一个没人声明过的门）；
     估算 = 词数 ÷ words_per_min；实测读 audio/en/manifest.json。
 
-    实测口径只对「属于当前生效引擎」的 manifest 执法（RSI-034），两条件跳过并
+    实测口径只对「属于当前生效引擎」的 manifest 执法（I-034），两条件跳过并
     点名：① 草声期——engine=edge 且挂终声档锚点（tts.style），edge 语速≠终声
     档口径，草声实测对终声窗执法必然系统性偏短；② 升档中间态——.engine 标记
     首 token 与当前 engine 不符（toml 已翻 indextts、音频还是 edge），照窗执法
-    会把重配拦死在 --pre-tts 前置门。重配完成（标记重写）后本门自动恢复。"""
+    会把重配拦死在 --pre-tts 前置门。重配完成（标记重写）后本门自动恢复。
+    ③ 改稿后未重配（I-122，仅 --pre-tts）——manifest 相对现稿过期（句集或送合成文本
+    不一致）：音频是旧稿的，照实测窗或句 id 集执法等于用待刷新的产物拦住刷新它的
+    那一步；点名跳过，合成后全量 check 照常执法。"""
     view = config.for_lang(cfg, lang)
     narr = view.get("narration", {})
     budget = narr.get("target_minutes")
@@ -271,6 +261,16 @@ def check_budget(
     manifest = langs.manifest(root, lang)
     if manifest.is_file():
         m_items = json.loads(manifest.read_text(encoding="utf-8"))
+        # 过期面只在 pre-TTS 位计算：全量 check 不碰 manifest_drift，行为才与改动前逐字相同
+        if pre_tts:
+            added, gone, changed = manifest_drift(m_items, items)
+            if added or gone or changed:
+                print(
+                    "  实测口径：跳过——manifest 相对现稿已过期"
+                    f"（新增 {len(added)} / 删除 {len(gone)} / 改写 {len(changed)} 句）；"
+                    "本次 tts 重建后以全量 check 复核"
+                )
+                return
         tts_view = view.get("tts", {})
         engine = tts_view.get("engine", config.default("tts.engine"))
         anchor = tts_view.get("style")
@@ -300,7 +300,8 @@ def check_budget(
             )
             if not lo <= real_min <= hi:
                 fail(msgs, f"实测时长 {real_min:.1f} 分超预算 [{lo}, {hi}]")
-        # 句 id 集一致性是文本层事实（与引擎无关），跳过实测窗时照常执法
+        # 句 id 集一致性是文本层事实（与引擎无关），①② 跳过实测窗时照常执法；
+        # 改稿过期（③）只在 pre-TTS 点名跳过，全量 check 在此执法
         if {i["id"] for i in m_items} != {i["id"] for i in items}:
             fail(msgs, "manifest 与 narration.json 的句 id 集不一致——改稿后未重跑 tts")
     else:
@@ -362,12 +363,6 @@ READING_TRAPS_COMPILED = tuple(
     (re.compile(p), level, msg) for p, level, msg, *_ in READING_TRAPS
 )
 
-#: 汉字。整句无汉字时上游按 `use_chinese()`（front.py:106-114）逐句嗅探路由到**英文**
-#: normalizer：实测 `IndexTTS 2.5`→`IndexTTS two point five`、`RTF 0.2065`→
-#: `RTF oh point two oh six five`。逐字稿为字幕可读性把句子拆到 ≤43 字，反而**提高**了
-#: 出现纯 ASCII 短句的概率——两个既有约束的隐性冲突，故必须成门。
-HAN_RE = re.compile(r"[一-鿿]")
-
 
 def check_reading_traps(items: list[dict], msgs: list[str]) -> None:
     """逐句扫描已知会被读错的写法（上游归一化的实测行为）。
@@ -393,6 +388,11 @@ def check_reading_traps(items: list[dict], msgs: list[str]) -> None:
                 (fail if level == "FAIL" else warn)(
                     msgs, f"句 {it['id']}{where} 命中读法陷阱 {m.group(0)!r}：{why}"
                 )
+        # 汉字判定（HAN_RE 定义上收 pron_marks，与 en 稿门共用）。整句无汉字时上游按
+        # `use_chinese()`（front.py:106-114）逐句嗅探路由到**英文**normalizer：实测
+        # `IndexTTS 2.5`→`IndexTTS two point five`、`RTF 0.2065`→`RTF oh point two oh six
+        # five`。逐字稿为字幕可读性把句子拆到 ≤43 字，反而**提高**了出现纯 ASCII 短句
+        # 的概率——两个既有约束的隐性冲突，故必须成门。
         if not HAN_RE.search(text):
             hits += 1
             fail(
@@ -613,7 +613,7 @@ def check_pron_marks(items: list[dict], msgs: list[str]) -> None:
             fail(msgs, f"句 {it['id']} 发音标注非法：{errs[0]}")
 
 
-#: 开篇钩子句式（RSI-039 ④「开篇钩子与核心引子门」的机器面，WARN 级）：句式是
+#: 开篇钩子句式（I-039 ④「开篇钩子与核心引子门」的机器面，WARN 级）：句式是
 #: 可机械判定的显性面（zh 句首「这是/这不是」、en "This is" 起头）；留存力、主干
 #: 关联与引子精度是语义判据，执法主体仍是 ④ 评审门——这里只拦「句式都不对」，
 #: 不 FAIL，避免机械门越权替评审。
@@ -632,18 +632,18 @@ def check_opening_hook(items: list[dict], lang: str, msgs: list[str]) -> None:
             warn(
                 msgs,
                 f'p0-01 en 首句未以 "This is" 起头「{text[:32]}」——开篇钩子铁律'
-                "（RSI-039；变体合法性与留存力由 ④ 评审门裁定）",
+                "（I-039；变体合法性与留存力由 ④ 评审门裁定）",
             )
         return
     if not text.startswith(HOOK_ZH_PREFIXES):
         warn(
             msgs,
             f"p0-01 首句未以「这是/这不是」起头「{text[:20]}」——开篇钩子铁律"
-            "（RSI-039；句首禁寒暄，执法主体=④ 评审门）",
+            "（I-039；句首禁寒暄，执法主体=④ 评审门）",
         )
 
 
-#: 术语密度预算（RSI-015 ④B「密度预算」的机器面，WARN 级）：jev 集三个名词系统
+#: 术语密度预算（I-015 ④B「密度预算」的机器面，WARN 级）：jev 集三个名词系统
 #: （集中度/门槛/计费单位）全部「先用后讲」，④B 五条全检通过而普通观众仍一脸懵
 #: ——每 beat 首现术语 ≤2、每幕 ≤8 是 04 规格 B 节的判据，此处做可机判的那半。
 TERM_BUDGET_BEAT = 2
@@ -1015,7 +1015,7 @@ def check_motion(root: Path, msgs: list[str]) -> None:
 
 
 #: 引号内整串恰为 theme 成员路径的字符串字面量（单/双引号同罪）——`'theme.bgDeep'`
-#: 是死字符串不是常量引用（RSI-043）。反引号不抓：含插值时前缀后缀混排，整串判据
+#: 是死字符串不是常量引用（I-043）。反引号不抓：含插值时前缀后缀混排，整串判据
 #: 失效；引号自带的定界使引号外字符不影响命中。
 QUOTED_THEME_RE = re.compile(r"'(theme\.[A-Za-z_]\w*)'|\"(theme\.[A-Za-z_]\w*)\"")
 #: 词表豁免：`theme.ts` 恰为设计文件名，画面 code 标注字面引用它是合法上屏形态
@@ -1033,7 +1033,7 @@ def _quoted_ok_reason(line: str) -> str:
 
 
 def check_quoted_theme_literals(root: Path, msgs: list[str]) -> None:
-    """带引号的 theme 死字符串 → FAIL（RSI-043，语言无关，缺省执法）。
+    """带引号的 theme 死字符串 → FAIL（I-043，语言无关，缺省执法）。
 
     `background: 'theme.bgDeep'` 保留引号 = 字符串字面量：浏览器把它当非法 CSS
     色值静默丢弃（背景透明），tsc 放行（React style 值类型是 string），「裸 hex
@@ -1085,7 +1085,7 @@ def check_quoted_theme_literals(root: Path, msgs: list[str]) -> None:
                     seen_lits.add(lit)
 
 
-def main() -> None:
+def _build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description="④⑥ 内容门：覆盖性/预算/淡入不变式")
     ap.add_argument("--project", default=".", help="视频工程根目录")
     ap.add_argument(
@@ -1118,13 +1118,13 @@ def main() -> None:
     ap.add_argument(
         "--pron-gate",
         action="store_true",
-        help="门（RSI-014）：候选报告之上，语义规则命中（字典级确定读音，如 每行→HANG2）"
+        help="门（I-014）：候选报告之上，语义规则命中（字典级确定读音，如 每行→HANG2）"
         "而句中该 occurrence 无任何标注时 FAIL；已标注视为作者显式接管不拦",
     )
     ap.add_argument(
         "--term-density",
         action="store_true",
-        help="附（WARN，RSI-015）：逐 beat 首现术语 ≤2、逐幕 ≤8 的密度预算；"
+        help="附（WARN，I-015）：逐 beat 首现术语 ≤2、逐幕 ≤8 的密度预算；"
         "中文术语经 --terms 声明，拉丁字母词自动计入",
     )
     ap.add_argument(
@@ -1136,7 +1136,13 @@ def main() -> None:
     ap.add_argument(
         "--json", action="store_true", help="以 JSON 输出结果（供 pipeline.py 汇总）"
     )
-    args = ap.parse_args()
+    return ap
+
+
+def _validate_flags(
+    args: argparse.Namespace, ap: argparse.ArgumentParser
+) -> tuple[str, bool]:
+    """flag 互斥与语言校验（报错按实际触发的 flag 点名）。→ (受检语言, 发音面)。"""
     try:
         lang = langs.validate(args.lang)
     except ValueError as e:
@@ -1170,114 +1176,142 @@ def main() -> None:
             "--json/--check-scenes/--check-motion 属内容门面，"
             "与 --pron-candidates/--pron-gate 互斥"
         )
+    return lang, pron_face
 
-    root = Path(args.project).resolve()
-    # required=False：内容门在没有 pipeline.toml 时仍应能跑（如新集脚手架期）。
-    # 但受影响的门必须点名 WARN（见 check_budget）——静默跳过的门是 config.py
-    # 存在的首要原因。schema/默认值与 pipeline.py 共用同一事实源。
-    cfg, _origin, cfg_fails, cfg_warns = config.load(
-        root, required=False, scope={"narration"}
-    )
-    items = json.loads(langs.narration_json(root, lang).read_text(encoding="utf-8"))
 
-    if pron_face:
-        # 「已标注 = 作者显式接管」只对合法标注成立：非法标注（拼音无声调/
-        # 未成对尖括号）是必然读错，比门要拦的漏标更严重，先于语义判定收口
-        # （评审回归 D2-1）。报告面按「退出码恒 0」契约只点名不判死。
-        illegal = []
-        for it in items:
-            errs, _warns = validate(it.get("ttsText") or it["text"])
-            if errs:
-                illegal.append((it["id"], errs[0]))
-        hits = scan_candidates(items)
-        print(f">> 多音字候选 · {root.name} · {len(items)} 句（候选 ≠ 台账，非门）")
-        for sid, char, risk, advice in hits:
-            print(f"  {sid}  {char}  {risk}  → 若听出错读：{advice}")
-        missing = semantic_missing(items)
-        if missing:
-            print(
-                f">> 语义规则命中而未标注 {len(missing)} 处"
-                "（字典级确定读音，写稿阶段就该标注——RSI-014）"
-            )
-            for sid, char, reading, mark, ctx in missing:
-                print(f"  {sid}  {char} → {reading}（{ctx}）  建议标注 {mark}")
-        tail = f">> 候选命中 {len(hits)} 处 · 语义规则未标注 {len(missing)} 处"
-        if args.pron_gate:
-            for sid, err in illegal:
-                print(f"  FAIL 句 {sid} 发音标注非法：{err}")
-            for sid, char, reading, mark, ctx in missing:
-                print(
-                    f"  FAIL 句 {sid} 高危多音字 {char!r} 语境「{ctx}」应读 {reading} "
-                    f"而句中无标注：加 {mark}（语义规则命中即建议标注，RSI-014）"
-                )
-            print(tail + "（--pron-gate 门）")
-            sys.exit(1 if (missing or illegal) else 0)
-        for sid, err in illegal:
-            print(
-                f"  ⚠ 句 {sid} 发音标注非法：{err}"
-                "（本面退出码恒 0，合法性执法在 --pre-tts 面）"
-            )
-        print(tail + "（语义规则命中处写稿即标注；其余候选确认读错才写台账）")
-        return
+def _run_pron_face(args: argparse.Namespace, root: Path, items: list[dict]) -> None:
+    """--pron-candidates 报告面 / --pron-gate 门：多音字候选 + 语义规则未标注。
 
-    board = root / "script" / "storyboard.md"
-    # storyboard 只在主稿完整门被消费；en 门集与 --pre-tts 均不要求分镜存在
-    if not args.pre_tts and lang == langs.PRIMARY and not board.is_file():
-        sys.exit(f"storyboard.md 不存在: {board}")
-
-    msgs: list[str] = []
-    for f in cfg_fails:
-        fail(msgs, f"配置：{f}")
-    for w in cfg_warns:
-        warn(msgs, f"配置：{w}")
-    if args.pre_tts:
-        # 两遍法草稿遍的形态：稿已定、分镜未写。只跑「文本自身」可判定的门——
-        # 分镜覆盖性/淡入不变式/场景互比都依赖 storyboard 或 timing 常数随分镜
-        # 联动，此时跳过并**点名**（静默跳过的门比没有门更糟）。
+    报告面按「退出码恒 0」契约只点名不判死；--pron-gate 把语义规则命中而
+    该 occurrence 无任何标注升为 FAIL。"""
+    # 「已标注 = 作者显式接管」只对合法标注成立：非法标注（拼音无声调/
+    # 未成对尖括号）是必然读错，比门要拦的漏标更严重，先于语义判定收口
+    # （评审回归 D2-1）。报告面按「退出码恒 0」契约只点名不判死。
+    illegal = []
+    for it in items:
+        errs, _warns = validate(it.get("ttsText") or it["text"])
+        if errs:
+            illegal.append((it["id"], errs[0]))
+    hits = scan_candidates(items)
+    print(f">> 多音字候选 · {root.name} · {len(items)} 句（候选 ≠ 台账，非门）")
+    for sid, char, risk, advice in hits:
+        print(f"  {sid}  {char}  {risk}  → 若听出错读：{advice}")
+    missing = semantic_missing(items)
+    if missing:
         print(
-            f">> pre-TTS 前置门 · {root.name} · {len(items)} 句（分镜未写，跳过覆盖性/淡入/场景互比）"
+            f">> 语义规则命中而未标注 {len(missing)} 处"
+            "（字典级确定读音，写稿阶段就该标注——I-014）"
         )
-        if lang != langs.PRIMARY:
-            check_translation(root, lang, items, msgs)
-        check_budget(root, items, cfg, msgs, lang)
-        if lang == langs.PRIMARY:
-            check_reading_traps(items, msgs)
-            check_subtitle_width(root, items, msgs)
-        check_pron_marks(items, msgs)
-        check_opening_hook(items, lang, msgs)
-        if args.term_density:
-            check_term_density(items, args.terms.split(","), msgs)
-    elif lang != langs.PRIMARY:
-        # en 完整门：语言无关门（覆盖/淡入/场景互比/动效互比）只在主稿执法——
-        # 分镜与场景代码是 zh 主稿的派生物，en 按句 id 复用，重复执法只会双报
-        # 同源错。跳过必须说出来，不能静默。
-        print("  语言无关门（覆盖性/淡入/场景互比/动效互比）在主稿执法——en 模式跳过")
+        for sid, char, reading, mark, ctx in missing:
+            print(f"  {sid}  {char} → {reading}（{ctx}）  建议标注 {mark}")
+    tail = f">> 候选命中 {len(hits)} 处 · 语义规则未标注 {len(missing)} 处"
+    if args.pron_gate:
+        for sid, err in illegal:
+            print(f"  FAIL 句 {sid} 发音标注非法：{err}")
+        for sid, char, reading, mark, ctx in missing:
+            print(
+                f"  FAIL 句 {sid} 高危多音字 {char!r} 语境「{ctx}」应读 {reading} "
+                f"而句中无标注：加 {mark}（语义规则命中即建议标注，I-014）"
+            )
+        print(tail + "（--pron-gate 门）")
+        sys.exit(1 if (missing or illegal) else 0)
+    for sid, err in illegal:
+        print(
+            f"  ⚠ 句 {sid} 发音标注非法：{err}"
+            "（本面退出码恒 0，合法性执法在 --pre-tts 面）"
+        )
+    print(tail + "（语义规则命中处写稿即标注；其余候选确认读错才写台账）")
+
+
+def _collect_gates_pre_tts(
+    args: argparse.Namespace,
+    root: Path,
+    items: list[dict],
+    cfg: dict,
+    lang: str,
+    msgs: list[str],
+) -> None:
+    """--pre-tts 前置门集（两遍法草稿遍：只跑不需要分镜的门，跳过必点名）。"""
+    # 两遍法草稿遍的形态：稿已定、分镜未写。只跑「文本自身」可判定的门——
+    # 分镜覆盖性/淡入不变式/场景互比都依赖 storyboard 或 timing 常数随分镜
+    # 联动，此时跳过并**点名**（静默跳过的门比没有门更糟）。
+    print(
+        f">> pre-TTS 前置门 · {root.name} · {len(items)} 句（分镜未写，跳过覆盖性/淡入/场景互比）"
+    )
+    if lang != langs.PRIMARY:
         check_translation(root, lang, items, msgs)
-        check_budget(root, items, cfg, msgs, lang)
-        check_pron_marks(items, msgs)
-        check_opening_hook(items, lang, msgs)
-        check_caption_duplication(root, items, msgs)
-        if args.check_scenes:
-            report_untranslated_scene_text(root, msgs)
-    else:
-        beats = parse_storyboard(board)
-        if not beats:
-            fail(msgs, f"未能从 {board.name} 解析出任何 beat 行（格式变化？）")
-        check_coverage(items, beats, msgs)
-        check_budget(root, items, cfg, msgs)
+    check_budget(root, items, cfg, msgs, lang, pre_tts=True)
+    if lang == langs.PRIMARY:
         check_reading_traps(items, msgs)
         check_subtitle_width(root, items, msgs)
-        check_opening_hook(items, lang, msgs)
-        check_fade_invariant(root, msgs)
-        check_caption_duplication(root, items, msgs)
-        check_quoted_theme_literals(root, msgs)
-        if args.term_density:
-            check_term_density(items, args.terms.split(","), msgs)
-        if args.check_scenes:
-            check_scenes(root, beats, msgs, known_ids={i["id"] for i in items})
-        if args.check_motion:
-            check_motion(root, msgs)
+    check_pron_marks(items, msgs)
+    check_opening_hook(items, lang, msgs)
+    if args.term_density:
+        check_term_density(items, args.terms.split(","), msgs)
 
+
+def _collect_gates_translation(
+    args: argparse.Namespace,
+    root: Path,
+    items: list[dict],
+    cfg: dict,
+    lang: str,
+    msgs: list[str],
+) -> None:
+    """en 完整门集（语言无关门只在主稿执法——跳过必须说出来）。"""
+    # en 完整门：语言无关门（覆盖/淡入/场景互比/动效互比）只在主稿执法——
+    # 分镜与场景代码是 zh 主稿的派生物，en 按句 id 复用，重复执法只会双报
+    # 同源错。跳过必须说出来，不能静默。
+    print("  语言无关门（覆盖性/淡入/场景互比/动效互比）在主稿执法——en 模式跳过")
+    check_translation(root, lang, items, msgs)
+    check_budget(root, items, cfg, msgs, lang)
+    check_pron_marks(items, msgs)
+    check_opening_hook(items, lang, msgs)
+    check_caption_duplication(root, items, msgs)
+    if args.check_scenes:
+        report_untranslated_scene_text(root, msgs)
+
+
+def _collect_gates_full_zh(
+    args: argparse.Namespace,
+    root: Path,
+    items: list[dict],
+    cfg: dict,
+    board: Path,
+    msgs: list[str],
+) -> list[tuple[str, str, str, str]]:
+    """zh 完整门集（门调用顺序即输出顺序，不可重排）。→ 分镜 beats（汇总行计数用）。"""
+    beats = parse_storyboard(board)
+    if not beats:
+        fail(msgs, f"未能从 {board.name} 解析出任何 beat 行（格式变化？）")
+    check_coverage(items, beats, msgs)
+    check_budget(root, items, cfg, msgs)
+    check_reading_traps(items, msgs)
+    check_subtitle_width(root, items, msgs)
+    check_opening_hook(items, langs.PRIMARY, msgs)
+    check_fade_invariant(root, msgs)
+    check_caption_duplication(root, items, msgs)
+    check_quoted_theme_literals(root, msgs)
+    if args.term_density:
+        check_term_density(items, args.terms.split(","), msgs)
+    if args.check_scenes:
+        check_scenes(root, beats, msgs, known_ids={i["id"] for i in items})
+    if args.check_motion:
+        check_motion(root, msgs)
+    return beats
+
+
+def _emit_report(
+    args: argparse.Namespace,
+    root: Path,
+    items: list[dict],
+    lang: str,
+    beats: list[tuple[str, str, str, str]],
+    msgs: list[str],
+) -> int:
+    """汇总输出：--json 机读面 / 人读混排（各门直印行先于头行的既有形态不变）。
+
+    → 退出码（1 = 有 FAIL；WARN 不影响）。"""
     fails = [m for m in msgs if m.startswith("FAIL")]
     warns = [m for m in msgs if m.startswith("WARN")]
     if args.json:
@@ -1293,7 +1327,48 @@ def main() -> None:
         for m in msgs:
             print(f"  {m}")
         print(f">> FAIL {len(fails)} · WARN {len(warns)}")
-    sys.exit(1 if fails else 0)
+    return 1 if fails else 0
+
+
+def main() -> None:
+    ap = _build_parser()
+    args = ap.parse_args()
+    lang, pron_face = _validate_flags(args, ap)
+
+    root = Path(args.project).resolve()
+    # required=False：内容门在没有 pipeline.toml 时仍应能跑（如新集脚手架期）。
+    # 但受影响的门必须点名 WARN（见 check_budget）——静默跳过的门是 config.py
+    # 存在的首要原因。schema/默认值与 pipeline.py 共用同一事实源。
+    cfg, _origin, cfg_fails, cfg_warns = config.load(
+        root, required=False, scope={"narration"}
+    )
+    items = json.loads(langs.narration_json(root, lang).read_text(encoding="utf-8"))
+
+    if pron_face:
+        _run_pron_face(args, root, items)
+        return
+
+    board = root / "script" / "storyboard.md"
+    # storyboard 只在主稿完整门被消费；en 门集与 --pre-tts 均不要求分镜存在
+    if not args.pre_tts and lang == langs.PRIMARY and not board.is_file():
+        sys.exit(f"storyboard.md 不存在: {board}")
+
+    # beats 只在 zh 完整门路径被赋值与消费（_emit_report 的镜数计数按
+    # pre_tts/en 路径短路或绕开，此处预置空表仅为形参求值安全）。
+    beats: list[tuple[str, str, str, str]] = []
+    msgs: list[str] = []
+    for f in cfg_fails:
+        fail(msgs, f"配置：{f}")
+    for w in cfg_warns:
+        warn(msgs, f"配置：{w}")
+    if args.pre_tts:
+        _collect_gates_pre_tts(args, root, items, cfg, lang, msgs)
+    elif lang != langs.PRIMARY:
+        _collect_gates_translation(args, root, items, cfg, lang, msgs)
+    else:
+        beats = _collect_gates_full_zh(args, root, items, cfg, board, msgs)
+
+    sys.exit(_emit_report(args, root, items, lang, beats, msgs))
 
 
 if __name__ == "__main__":

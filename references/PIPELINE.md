@@ -1,19 +1,19 @@
 # 科普视频制作 Pipeline（公共基建）
 
 > 从「论文精读 → 逐字稿 → 配音 → 代码动画 → 终渲」全链路中沉淀的**可复用流水线机制**：抽取自 negentropy 仓，以 vibe-video 技能仓为家，安装在任意内容工作区上使用。
-> 首个建成的完整范例：《AI 如何自己变强？》（`$W/episodes/self-improving-agents-video/`；建成时间上的第一个，非系列首集，发布顺序见 `$W/series.json`）。
+> 首个建成的完整范例：《AI 如何自己变强？》（`$W/episodes/self-evolution/self-improving-agents/`；建成时间上的第一个，非系列首集，发布顺序见 `$W/series.json`）。
 
-**目录**：一、Pipeline 总览 · 路径变量约定（含环境变量） · 二、工程目录约定 · 三、公共脚本与编排入口（含 pipeline.toml 字段表、交付归档） · 四、复用边界 · 五、音画同步机制（含双语渲染） · 六、新集脚手架清单 · 七、工程模式 · 八、许可注意 · 九、依赖与版本策略 · 十、浏览器进程纪律
+**目录**：一、Pipeline 总览 · 路径变量约定（含环境变量） · 二、工程目录约定 · 三、公共脚本与编排入口（含 pipeline.toml 字段表、交付归档） · 四、复用边界 · 五、音画同步机制（含媒体面派生链与改稿再生、双语渲染） · 六、新集脚手架清单 · 七、工程模式 · 八、许可注意 · 九、依赖与版本策略 · 十、浏览器进程纪律
 
 ## 一、Pipeline 总览（10 Stages）
 
-![科普视频 Pipeline 十阶段双层流水线总览：内容层（文档驱动）① 信源精读取证 → ② 策划案 → ③ 逐字稿 narration.md（单一事实源）→ ④ 双重校验 → ⑤ 成文优化 → ⑥ 分镜表；生产层（工具驱动）由 ⑤ 定稿后下行 ⑦ TTS 合成、⑥ 下行 ⑧ Remotion 场景实现，二者汇合后经 ⑨ 草渲+抽帧 QA 迭代修正，最终 ⑩ 终渲交付 1080p30。](../docs/assets/architecture/pipeline-layers-dark.png)
+![科普视频 Pipeline 十阶段双层流水线总览：内容层（文档驱动）① 信源精读取证 → ② 策划案 → ③ 逐字稿 narration.md（单一事实源）→ ④ 双重校验 → ⑤ 成文优化 → ⑥ 分镜表；生产层（工具驱动）由 ⑤ 定稿后下行 ⑦ TTS 合成、⑥ 下行 ⑧ Remotion 场景实现，二者汇合后经 ⑨ 草渲+抽帧 QA 迭代修正，最终 ⑩ 终渲交付 1080p30。](../docs/diagrams/pipeline-layers/pipeline-layers-dark.png)
 
-> 图源（可 diff 文本）：[`pipeline-layers.mmd`](../docs/assets/mermaid/pipeline-layers.mmd) · 交互版（下载到本地打开）：[`pipeline-layers.html`](../docs/assets/architecture/pipeline-layers.html)
+> 图源（可 diff 文本）：[`pipeline-layers.mmd`](../docs/diagrams/pipeline-layers/pipeline-layers.mmd) · 交互版（下载到本地打开）：[`pipeline-layers.html`](../docs/diagrams/pipeline-layers/pipeline-layers.html)
 
 每个 Stage 的代理提示词规格见本目录的 `01`–`10` 阶段规格（[01](./01-source-extraction.md) 起，文件号 = 阶段序号），可直接作为子代理 prompt；整仓即 vibe-video 技能本体，路由入口是 [SKILL.md](../SKILL.md)（skill 根）。
 
-**全部阶段的声明源是 [stages.toml](./stages.toml)**（上图与下表都是它的人读视图）。执行 `uv run --no-project $T/scripts/pipeline.py stages` 打印全表。此前「有哪些阶段」同时声明在四处（skills 散文标题 / `pipeline.py` 子命令 / 上面的 mermaid / [SKILL.md](../SKILL.md)（skill 根）速查表），四份可各自漂移且**已经漂移**。序号与文件号一一对齐（第 N 阶段 = `NN-*.md`；历史上的 ⑥⑦ 错位已随 RSI-009 废除，RSI-013 插入 ⑤ 成文优化时 05–09 整段顺移为 06–10），由 [tests/test_stages.py](../tests/test_stages.py) 连同 skill H1、子命令注册表、SKILL.md 覆盖面一起执法。
+**全部阶段的声明源是 [stages.toml](./stages.toml)**（上图与下表都是它的人读视图）。执行 `uv run --no-project $T/scripts/pipeline.py stages` 打印全表。此前「有哪些阶段」同时声明在四处（skills 散文标题 / `pipeline.py` 子命令 / 上面的 mermaid / [SKILL.md](../SKILL.md)（skill 根）速查表），四份可各自漂移且**已经漂移**。序号与文件号一一对齐（第 N 阶段 = `NN-*.md`；历史上的 ⑥⑦ 错位已随 I-009 废除，I-013 插入 ⑤ 成文优化时 05–09 整段顺移为 06–10），由 [tests/test_stages.py](../tests/test_stages.py) 连同 skill H1、子命令注册表、SKILL.md 覆盖面一起执法。
 
 ## 路径变量约定
 
@@ -22,7 +22,7 @@
 ```bash
 T=~/.claude/skills/vibe-video   # skill 根（机制的家 = 本仓；env VIBE_VIDEO_HOME 或任意 clone + 软链皆可）
 W=<内容工作区根>              # 含 .vibe-video-root 哨兵的目录（env VIBE_VIDEO_WORKSPACE 显式指派）
-P=$W/episodes/<slug>-video    # 目标分集工程（各集 README 里换成本集 slug）
+P=$W/episodes/<slug>          # 目标分集工程（各集 README 里换成本集 slug；既有集目录可带 -video 后缀）
 V=$W/voices                   # 音色样本目录（整目录 gitignored，生物特征）
 ```
 
@@ -37,7 +37,8 @@ V=$W/voices                   # 音色样本目录（整目录 gitignored，生�
 | `VIBE_VIDEO_HOME` | skill 根（包装器解析首位；其后依次 `~/.claude/skills/vibe-video` → `~/.agents/skills/vibe-video`，未命中即大声退出） | 无（靠软链命中） |
 | `VIBE_VIDEO_WORKSPACE` | 工作区根显式指派（目录须含哨兵，防拼错静默锚错；工作区级包装器会用自身位置硬性覆写它） | 自 CWD 向上搜索哨兵 |
 | `VIBE_VIDEO_TTS_STORE` | TTS 音频版本库根 | `~/Library/Application Support/vibe-video/tts-store` |
-| `VIBE_VIDEO_INDEX_TTS_ROOT` | IndexTTS 服务仓（`tts_server` / `tts_bench` 的运行环境） | `~/tools/index-tts` |
+| `VIBE_VIDEO_INDEX_TTS_ROOT` | IndexTTS 服务仓（`tts_resume` 冷重启与 `tts_bench` 的运行环境；服务脚本本身住 [vibe-tts](https://github.com/ThreeFish-AI/vibe-tts)，其 `VIBE_TTS_INDEX_TTS_ROOT` 同义、各读各的） | `~/tools/index-tts` |
+| `VIBE_TTS_HOME` | vibe-tts skill 根（TTS 机制原语的 SSOT；`tts.py` 定位顺序 `VIBE_TTS_HOME` → `~/.claude/skills/vibe-tts` → `~/.agents/skills/vibe-tts`，缺位即大声退出，不降级到内联副本） | 无（靠软链命中） |
 | `INDEXTTS_SERVER` | IndexTTS 服务地址，覆盖 `pipeline.toml` 的 `tts.server`（见下方字段表） | 无（回落 `tts.server` 缺省 `http://127.0.0.1:8766`） |
 | `VIBE_VIDEO_DELIVER_ROOT` | 交付归档根路径（`deliver` 子命令；`--root` 一次性优先于此） | 无（未配置时 deliver 大声退出并列两渠道） |
 | `VIBE_VIDEO_TEST_WORKSPACE` | 测试集成模式：指向真实内容工作区做真树回归 | 无（单测用 fixture） |
@@ -65,9 +66,9 @@ $W/
 ├── series.md          # 作品总览（人读）
 ├── source-map/        # 多集系列的章节→集归属信源地图
 ├── voices/            # 参考音色样本（gitignored 生物特征；refs.toml 只存指纹）= $V
-├── vibe-video.toml      # 工作区机制配置（check_series 工程级受检面与系列 id 集、骨架合法偏离登记）
+├── vibe-video.toml      # 工作区机制配置（check_series 工程级受检面、系列 id 集与署源豁免位、骨架合法偏离登记）
 ├── scripts/*.py       # 工作区级薄包装 → skill（自证工作区锚并硬性覆写 VIBE_VIDEO_WORKSPACE）
-└── episodes/          # 每集一个 <slug>-video 工程（下）
+└── episodes/          # 每集一个 <slug> 工程（下）；可选一级系列子文件夹 episodes/<组>/<集目录>——series.json 以 `path` 字段登记落点，scaffold 建集仍落单层、挪入子文件夹由使用者 mv 后同步 `path`（多级嵌套不支持）
 ```
 
 每集视频一个 `$P/` 工程：
@@ -88,7 +89,7 @@ $P/
 └── out/                    # 渲染产物（gitignored）
 ```
 
-两级薄包装都不含实现：skill 位置由 `VIBE_VIDEO_HOME` → `~/.claude/skills/vibe-video` → `~/.agents/skills/vibe-video` 依序解析（命中 = 候选目录含 `SKILL.md` 且有 `scripts/pipeline.py`；工作区根也有 `scripts/pipeline.py`，缺哨兵判据则 `VIBE_VIDEO_HOME` 误指工作区时包装器自递归），未命中即大声退出并打印安装指令——静默跳过是被禁止的失效形态。
+两级薄包装都不含实现：skill 位置由 `VIBE_VIDEO_HOME` → `~/.claude/skills/vibe-video` → `~/.agents/skills/vibe-video` 依序解析（命中 = 候选目录含 `SKILL.md` 且有 `scripts/pipeline.py`；工作区根也有 `scripts/pipeline.py`，缺哨兵判据则 `VIBE_VIDEO_HOME` 误指工作区时包装器自递归），未命中即大声退出并打印安装指令——静默跳过是被禁止的问题形态。
 
 **格式契约**（`build_narration.py` 的解析规则）：
 - narration.md：`## P0 标题` 分幕 + `- [p0-01] 文本` 一句一行；句 id 必须以幕名小写为前缀、全片唯一。
@@ -116,35 +117,36 @@ uv run --no-project $T/scripts/pipeline.py --project $P     {status|doctor|build
 | ⑨     | `render` + `qa`  | src + audio → draft.mp4 + 抽帧体检                  | 渲染否 / 抽帧是         |
 | ⑩     | `render --final` + `deliver` | 同上 → final.mp4 + 归档副本（前置：⑨ 零 FAIL）  | 否                      |
 
-`status` 为派生式新鲜度表（无状态文件——幂等已由内容摘要提供，再存阶段状态即第二事实源）；`doctor` 自检配置/时序 SSOT/样本指纹/IndexTTS 服务与自动化浏览器孤儿（`--clean-browsers` 回收）。`all` 一键链（build→check→tts→captions→render）是**草声链专用**：indextts 集在入口即拒（RSI-040——克隆只由本人显式触发，重配走 `tts --final-voice`，见 [07-tts-voice.md](./07-tts-voice.md)）。
+`status` 为派生式新鲜度表（无状态文件——幂等已由内容摘要提供，再存阶段状态即第二事实源）；`doctor` 自检配置/时序 SSOT/样本指纹/IndexTTS 服务与自动化浏览器孤儿（`--clean-browsers` 回收）。`all` 一键链（build→check→tts→captions→render）是**草声链专用**：indextts 集在入口即拒（I-040，规则见 [07-tts-voice.md](./07-tts-voice.md)）。
 
 | 脚本 | 用途 | 工程内等价调用 |
 | ---- | ---- | -------------- |
 | [scripts/build_narration.py](../scripts/build_narration.py) | narration.md → narration.json + chapters.json（章节条标签）+ 时长估算 | `uv run --no-project scripts/build_narration.py` |
-| [scripts/tts.py](../scripts/tts.py) | 逐句配音合成 + 时长 manifest（幂等，双引擎：edge 草声默认 / indextts 终声克隆；终声档默认 story 段落演绎，`--steady` 混合档让关键句单独升束宽，`--plan` 预演排期仅克隆档；indextts 实跑须 `--final-voice` 具名授权——RSI-040 人为触发，缺即硬失败） | `uv run --no-project --with edge-tts --with mutagen scripts/tts.py`（克隆模式免 edge-tts，见 [VOICE-CLONING.md](./VOICE-CLONING.md)） |
-| [scripts/tts_server.py](../scripts/tts_server.py) | IndexTTS 推理服务（声音克隆后端，**运行于 index-tts 环境**，非本仓） | 在 `~/tools/index-tts` 内启动，见 [VOICE-CLONING.md §二](./VOICE-CLONING.md) |
+| [scripts/tts.py](../scripts/tts.py) | 逐句配音合成 + 时长 manifest（幂等，双引擎：edge 草声默认 / indextts 终声克隆；终声档默认 story 段落演绎，`--steady` 混合档让关键句单独升束宽，`--plan` 预演排期仅克隆档；indextts 实跑须 `--final-voice` 具名授权——I-040 人为触发，缺即硬失败） | `uv run --no-project --with edge-tts --with mutagen scripts/tts.py`（克隆模式免 edge-tts，见 [VOICE-CLONING.md](./VOICE-CLONING.md)） |
+| vibe-tts 仓的 `vibe_tts_server.py`（[vibe-tts 仓](https://github.com/ThreeFish-AI/vibe-tts)） | IndexTTS 推理服务（声音克隆后端，**运行于 index-tts 环境**，**机制住 vibe-tts 仓**；本仓 `tts.py` 按上方环境变量表 `VIBE_TTS_HOME` 行的定位顺序定位并委托，服务端只住 vibe-tts） | 在 `~/tools/index-tts` 内启动，命令由 `tts.py` 不可达时自动打印，见 [VOICE-CLONING.md §二](./VOICE-CLONING.md) |
 | [scripts/tts_sample.py](../scripts/tts_sample.py) | 单句声音小样试听（直调 IndexTTS 服务合成一句话 + 全风格 A/B，定稿风格前的必经关口） | 无工程薄包装，从 $T 调用：`uv run --no-project --with mutagen $T/scripts/tts_sample.py --ref <样本.wav> --all-styles --play`，见 [VOICE-CLONING.md §5.1](./VOICE-CLONING.md) |
 | [scripts/prepare_ref.py](../scripts/prepare_ref.py) | 参考音色样本裁剪/规范化（长录音 → **10–14s** 干净 WAV；硬上限 15s——上游超出即静默前截） | 无工程薄包装（与具体工程无关），从 $T 调用：`uv run --no-project --with soundfile --with numpy $T/scripts/prepare_ref.py <源音频>` |
 | [scripts/prospect_ref.py](../scripts/prospect_ref.py) | 参考样本选段勘探（按 F0/起伏/音节率/限带质心筛「更亮更轻快」的候选起点）+ `--accept` **保真度验收**（削波/底噪/动态/有效带宽/超 15s，与风格分正交；损伤事后无法弥补故只否决不加权） | 无工程薄包装，从 $T 调用：`uv run --no-project --with soundfile --with numpy $T/scripts/prospect_ref.py <源音频…>`，见 [VOICE-CLONING.md §3.2](./VOICE-CLONING.md) |
 | [scripts/pipeline.py](../scripts/pipeline.py) | **单入口编排**（上表） | `uv run --no-project $T/scripts/pipeline.py --project $P tts` |
 | [scripts/timeline.py](../scripts/timeline.py) | 时间轴 Python 侧实现（与 timing.ts 同构，直读 timing.json） | 被 qa_frames/captions/check_script 复用 |
-| [scripts/check_script.py](../scripts/check_script.py) | ④⑥ 内容门：beat 覆盖性 / 时长预算双口径 / SceneFade 不变式 / 画面文字复述口播（缺省 FAIL）/ `--check-scenes` 分镜↔代码互比 / `--pron-gate` 语义读音门（FAIL，RSI-014）/ `--term-density` 术语密度预算（WARN，RSI-015，见 04 B 节） | `uv run --no-project scripts/check_script.py --check-scenes` |
+| [scripts/storyboard.py](../scripts/storyboard.py) | 分镜表行文法唯一实现（镜号/句区间/画面三列行集 + beat 区间解析，纯函数库、无 IO） | 被 check_script/check_archify_coverage/qa_frames 复用 |
+| [scripts/check_script.py](../scripts/check_script.py) | ④⑥ 内容门：beat 覆盖性 / 时长预算双口径 / SceneFade 不变式 / 画面文字复述口播（缺省 FAIL）/ `--check-scenes` 分镜↔代码互比 / `--pron-gate` 语义读音门（FAIL，I-014）/ `--term-density` 术语密度预算（WARN，I-015，见 04 B 节） | `uv run --no-project scripts/check_script.py --check-scenes` |
 | [scripts/archify_lead.py](../scripts/archify_lead.py) | 场记板白闪**实测**回写各章真实 `lead_sec`（录制器恒写 0.0，漏跑＝白闪帧播进成片——全 0 由覆盖门点名 WARN）；webm 前段含页面加载非故事起点、墙钟估算带 ±0.3s，故只在像素上找白闪末帧 | `uv run --no-project --with pillow $T/scripts/archify_lead.py --project $P` |
 | [scripts/archify_manifest.py](../scripts/archify_manifest.py) | sidecar JSON → `video/src/archify.manifest.ts`（静态导入让章节 id 拼错在 `tsc` 就红，不等渲染才发现）；录制或重测 lead 后重跑 | `uv run --no-project $T/scripts/archify_manifest.py --project $P` |
 | [scripts/check_archify.py](../scripts/check_archify.py) | archify 回放**结构**门（只查结构不查画面语义——图层遮挡/时序错位须 `remotion still` 逐帧目视）：manifest × views 一致 / rate 预演边界 `[0.7, 1.35]`（阈值走 config）/ 素材完整（逐章有效采集帧率 ≥18，`capture_fps` 优先）/ 白录检测（manifest 有图却零 cue 引用）；`--stills` 打印每个 cue 的 K1/K4 边界帧抽帧命令 | `uv run --no-project $T/scripts/check_archify.py --project $P` |
 | [scripts/check_archify_coverage.py](../scripts/check_archify_coverage.py) | archify 覆盖门（`check` 子命令在内容门后**自动串联**，无 flag）：图例对逐字稿的句级锚定率（整幕零锚 FAIL）/ 图与 cue 丰富度地板 / 分镜声明↔cue 双向对账 + 章节播放单调性；无资产集干净跳过，旧形态（仅 sidecar）点名 WARN 跳过 | `uv run --no-project $T/scripts/check_archify_coverage.py --project $P` |
 | [scripts/check_playbook.py](../scripts/check_playbook.py) | 建模手册有界门（RSI 建模经验分支）：字数水位（CAP/HIGH/TARGET 滞回）+ 条目结构/权重/证锚点规则的唯一实现；零依赖、不需工作区 | `uv run --no-project $T/scripts/check_playbook.py` |
-| [scripts/check_series.py](../scripts/check_series.py) | 系列一致性规则（口播反串线——narration.md 与组件口播字面量容器 NARRATION/SUBS 同扫 / 多标题顺序 / 序号绑定 / 清单完整性 / 死链 / 可渲染性 / 去站点化 / 下期卡同步），执法 `$W/series.json`；**工程级受检面（project_globs）与课程/下期卡系列 id 集由工作区 vibe-video.toml 声明** | 工作区内任意目录：`uv run --no-project $T/scripts/check_series.py`（工作区侧可挂 pre-commit） |
+| [scripts/check_series.py](../scripts/check_series.py) | 系列一致性规则（口播反串线——narration.md 与组件口播字面量容器 NARRATION/SUBS 同扫 / 多标题顺序 / 序号绑定 / 清单完整性 / 死链 / 可渲染性 / 去站点化（首尾既定署源位按 `source_credit` 白名单豁免）/ 下期卡同步），执法 `$W/series.json`；**工程级受检面（project_globs）、课程/下期卡系列 id 集与规则 7 署源豁免位（source_credit）由工作区 vibe-video.toml 声明** | 工作区内任意目录：`uv run --no-project $T/scripts/check_series.py`（工作区侧可挂 pre-commit） |
 | [scripts/captions.py](../scripts/captions.py) | 导出 srt/vtt（cue 终点不含句间停顿——外挂字幕静默期不留字） | `uv run --no-project scripts/captions.py` |
-| [scripts/deliver.py](../scripts/deliver.py) | ⑩ 交付归档：out/final.mp4 → `<根>/<系列id>/<集标题> vN.mp4`（版本扫目录自增、同字节跳过；根路径两渠道见下方「交付归档」节） | `uv run --no-project $T/scripts/pipeline.py --project $P deliver` |
+| [scripts/deliver.py](../scripts/deliver.py) | ⑩ 交付归档：out/final.mp4 → `<根>/<系列id>/<集标题> vN.mp4`（版本扫目录自增、同字节跳过；根路径两渠道见下方「交付归档」节），并把 out/ 下 captions[.en].{srt,vtt} 按同名带出为 `<集标题> vN[.en].{srt,vtt}`（缺失格式打提示且不阻塞成片交付） | `uv run --no-project $T/scripts/pipeline.py --project $P deliver` |
 | [scripts/qa_frames.py](../scripts/qa_frames.py) | 抽帧 QA（幕/句/`--last-n` 末 N 句/Transition/Loop 窗口）+ `--check` 五项自动体检（黑帧/字幕带侵入/冻帧/字幕缺失/纯底色段）+ `--check-theme` WCAG 对比度 | `uv run --no-project --with pillow --with numpy scripts/qa_frames.py out/draft.mp4 --last-n 6 --check`（工程根；视频路径按 CWD 解析，$T 直调须写全 `$P/out/draft.mp4`；过渡/loop 见 [09](./09-render-qa.md)） |
 | [scripts/paper_extract.py](../scripts/paper_extract.py) | Stage ① 取证工具箱（§→页映射 / 分栏取文 / caption 收割 / 定点 find / 页面光栅化） | `uv run --no-project --with pymupdf $T/scripts/paper_extract.py "<PDF>" find "原文措辞"` |
 | [scripts/refs.py](../scripts/refs.py) | 参考样本可复现清单（verify/rebuild；指纹在 `$W/voices/refs.toml`——工作区内容，只存哈希不存音频） | `uv run --no-project $T/scripts/refs.py verify` |
 | [scripts/source_ledger.py](../scripts/source_ledger.py) | Stage ① **B 型信源**可复现清单（fetch/list/verify + sync/audit——后两者消费系列级 `$W/source-map/` 地图，幂等批量建台账 + 离线三断言；`repo` 类固定提交 raw 指纹漂移即 FAIL，`site` 类只比归一正文、漂移报 WARN） | `uv run --no-project $T/scripts/source_ledger.py --project $P verify`；`sync --map <map.toml> --episode N` / `audit --map <map.toml> --episode N` |
 | [scripts/pron_marks.py](../scripts/pron_marks.py) | 发音标注 `<原文\|读音>` 的解析与校验（纯函数库，无 IO）：多音字/英文专名的精确读音控制；被 `build_narration.py` 用于硬失败拦非法标注 | 库，不直接调用；语法与规则见其模块文档，台账见 [PRON-GLOSSARY.md](./PRON-GLOSSARY.md) |
 | [scripts/tts_progress.py](../scripts/tts_progress.py) | IndexTTS 长跑**旁路**监视：按逐句 mp3 的 mtime 序列重建墙钟进度 + 滚动秒/字 vs 基线（与合成进程零耦合、退出码恒 0——监视器不打断长跑；越阈先分因：负载竞争可继续只重排期，热节流才须中止验证环境） | 长跑期间另开终端：`uv run --no-project $T/scripts/tts_progress.py --project $P` |
-| [scripts/tts_bench.py](../scripts/tts_bench.py) | 合成耗时基准与**测量环境体检**（**运行于 index-tts 环境**，同 tts_server.py）：A/A 复现性判定 + 分段计时 + 换页/分配器诊断。本机漂移已定因为热节流，做任何耗时 A/B 前先用它确认环境合格 | 在 `~/tools/index-tts` 内：`./.venv/bin/python $T/scripts/tts_bench.py --check-only`；A/A 见 [INDEXTTS-2.5-ADVANCED.md §6.5](./INDEXTTS-2.5-ADVANCED.md) |
-| [scripts/tts_resume.py](../scripts/tts_resume.py) | IndexTTS 长跑**自愈编排**（RSI-022，纯标准库）：健康检查（`/health`，`ok` 为真）→ 不健康或客户端失败后**按端口**冷重启服务（kill 判据=作用面，只杀该端口 LISTEN，勿 pkill -f）→ 以**真实退出码**（subprocess.run 直取 returncode，禁 ``cmd \| tail; $?`` 管道尾食）续跑 tts.py（幂等缓存从断点续）；连续 N 轮失败（`--max-restarts`，缺省 3）放弃并非零退出；入口硬门禁客户端依赖（mutagen 缺即大声退出，不进循环——否则首句合成成功、测时长才崩）；`--` 之后参数原样转发 tts.py——**入口预检：转发参数缺 `--final-voice` 即拒（先于任何冷重启；RSI-040 人为触发——授权缺失不出现在循环内，循环保持 RSI-022 既有自愈语义不变）** | 工作区内：`uv run --no-project --with mutagen $T/scripts/tts_resume.py -- --engine indextts --final-voice --project $P --ref $V/<样本>.wav --expect-ref-sha1 <指纹>`；服务启动命令缺省从 tts.py 同构派生（`--server-cmd` 覆写、根走 `VIBE_VIDEO_INDEX_TTS_ROOT`）；服务端能力透传 `--use-qwen-emo`（`--emo-text` 自然语言情感的长跑必传，缺省不带——story 档块情感走台本向量，RSI-035）；MPS 显存上限走 `--mps-mem-limit-gib` flag 直传（0=禁用 high watermark；缺省命令路径 env 兜底被服务端缺省 setter 覆盖、实测无效，RSI-036——`--mps-high-ratio` env 兜底仅 `--server-cmd` 自定义命令生效且须配对，RSI-017） |
+| [scripts/tts_bench.py](../scripts/tts_bench.py) | 合成耗时基准与**测量环境体检**（**运行于 index-tts 环境**，同 vibe-tts 的 vibe_tts_server.py）：A/A 复现性判定 + 分段计时 + 换页/分配器诊断。本机漂移已定因为热节流，做任何耗时 A/B 前先用它确认环境合格 | 在 `~/tools/index-tts` 内：`./.venv/bin/python $T/scripts/tts_bench.py --check-only`；A/A 见 [INDEXTTS-2.5-ADVANCED.md §6.5](./INDEXTTS-2.5-ADVANCED.md) |
+| [scripts/tts_resume.py](../scripts/tts_resume.py) | IndexTTS 长跑**自愈编排**（I-022，纯标准库）：健康检查（`/health`，`ok` 为真）→ 不健康或客户端失败后**按端口**冷重启服务（kill 判据=作用面，只杀该端口 LISTEN，勿 pkill -f）→ 以**真实退出码**（subprocess.run 直取 returncode，禁 ``cmd \| tail; $?`` 管道尾食）续跑 tts.py（幂等缓存从断点续）；连续 N 轮失败（`--max-restarts`，缺省 3）放弃并非零退出；入口硬门禁客户端依赖（mutagen 缺即大声退出，不进循环——否则首句合成成功、测时长才崩）；`--` 之后参数原样转发 tts.py——**入口预检：转发参数缺 `--final-voice` 即拒（先于任何冷重启；I-040 人为触发——授权缺失不出现在循环内，循环保持 I-022 既有自愈语义不变）** | 工作区内：`uv run --no-project --with mutagen $T/scripts/tts_resume.py -- --engine indextts --final-voice --project $P --ref $V/<样本>.wav --expect-ref-sha1 <指纹>`；服务启动命令缺省从 tts.py 同构派生（`--server-cmd` 覆写、根走 `VIBE_VIDEO_INDEX_TTS_ROOT`）；服务端能力透传 `--use-qwen-emo`（`--emo-text` 自然语言情感的长跑必传，缺省不带——story 档块情感走台本向量，I-035）；MPS 显存上限走 `--mps-mem-limit-gib` flag 直传（0=禁用 high watermark；缺省命令路径 env 兜底被服务端缺省 setter 覆盖、实测无效，I-036——`--mps-high-ratio` env 兜底仅 `--server-cmd` 自定义命令生效且须配对，I-017） |
 | [scripts/record_archify.py](../scripts/record_archify.py) | archify 图解录制器：Playwright 驱动系统 Chrome 的**无头**实例，逐章录 mp4/webm + 末帧 PNG + sidecar（单 browser 跨章复用、每章独立 context；生命周期纪律见 §十） | `uv run --with playwright $T/scripts/record_archify.py <图.html> /dev/null <sidecar.json> --mode chapter --all-chapters --out-dir <目录>`（批量重录走下行） |
 | [scripts/record_archify_all.py](../scripts/record_archify_all.py) | archify 逐图批量重录驱动：默认**进程内跨图复用单 Headless Chrome 实例 + 单图异常隔离重启 supervisor**（`--reuse-browser` 缺省开启，`--no-reuse-browser` 退回逐图独立子进程；见 §十）；含产物新鲜度 / 章节集对齐跳过判据与帧率基线比对 | `uv run --with playwright $T/scripts/record_archify_all.py --project $P` |
 
@@ -159,11 +161,11 @@ schema、默认值与校验的单一事实源是 [scripts/config.py](../scripts/
 | `episode.slug`                  | ✅               | —                       | 须等于工程目录名（拦手抄来的陈旧 toml）；**是否登记进 series.json 不在此校验**，那归 `verify_skeleton.py` 的孤儿警告（非阻塞） |
 | `narration.target_minutes`      | ✅               | —                       | `[下限, 上限]` 分钟；缺失会让时长预算门**点名跳过**                                                                            |
 | `narration.chars_per_min`       |                 | `280`（story 档默认层 `254`） | 机制常数：含停顿等效语速，**默认层按 `tts.style` 分档**（`config.STYLE_CHARS_PER_MIN`，仅 story 有整集实测）；本集实测校准写 toml 覆写（references/07 完成门）                                             |
-| `tts.engine`                    |                 | `edge`                  | **策略声明**（草声 edge \| 终声 indextts 两档，受 `.engine` 签名护栏约束；indextts 实跑须 `--final-voice` 具名授权——RSI-040 人为触发），故保留在 toml |
+| `tts.engine`                    |                 | `edge`                  | **策略声明**（草声 edge \| 终声 indextts 两档，受 `.engine` 签名护栏约束；indextts 实跑须 `--final-voice` 具名授权（I-040）），故保留在 toml |
 | `tts.ref`                       | engine=indextts | —                       | **工作区根相对**（如 `voices/me-bright.wav`）；内容入缓存摘要（改拼法不失效缓存）                                             |
 | `tts.ref_sha1`                  | engine=indextts | —                       | 12 位，同 tts.py 口径                                                                                                          |
 | `tts.style`                     | engine=indextts | —                       | STYLE_PRESETS 档名（新集缺省 story＝段落演绎）；engine=edge 时兼作**终声档锚点**（估算口径分档＋实测门跳过，以 edge 为终声不得挂） |
-| `tts.duration_factor`           |                 | 缺省＝预设 df           | 本集语速校准（RSI-044）：`0.5–2.0`（>1 变慢），编排入口自动透传 `tts.py --duration-factor`；**显式值进缓存摘要**（改值＝整集重配），缺省沿用 `tts.style` 预设——预设 df 是跨集风格档，本键承载 per-episode 时长硬窗校准，勿混用；仅 engine=indextts 生效，双语继承（逐语言覆写表不收） |
+| `tts.duration_factor`           |                 | 缺省＝预设 df           | 本集语速校准（I-044）：`0.5–2.0`（>1 变慢），编排入口自动透传 `tts.py --duration-factor`；**显式值进缓存摘要**（改值＝整集重配），缺省沿用 `tts.style` 预设——预设 df 是跨集风格档，本键承载 per-episode 时长硬窗校准，勿混用；仅 engine=indextts 生效，双语继承（逐语言覆写表不收） |
 | `tts.lang`                      |                 | `ZH`                    | 机制常数（zh 主稿恒 ZH；en 版由语言自动解析为 EN，见 §五「双语渲染」）                                                          |
 | `narration.langs`               |                 | `["zh"]`                | **策略声明**：本集产出的语言版本（必含 zh）；en 需显式声明并配 `narration.en.md`                                               |
 | `narration.words_per_min`       |                 | `150`                  | 机制常数：英文含停顿等效语速（首集实测后校准）                                                                                  |
@@ -172,7 +174,7 @@ schema、默认值与校验的单一事实源是 [scripts/config.py](../scripts/
 | `tts.server`                    |                 | `http://127.0.0.1:8766` | **机器属性**：可用 `INDEXTTS_SERVER` 覆盖，永不写进 toml                                                                       |
 | `render.draft_scale`            |                 | `0.5`                   | 机制常数（`qa --scale` 推断依赖它）                                                                                            |
 | `render.draft_jpeg_quality`     |                 | `60`                    | 机制常数                                                                                                                       |
-| `qa.max_dark_sec`               |                 | `8.0`                   | 机制常数（RSI-020 纯底色段门：qa_frames `--check` 内容区无内容像素持续 ≥ 此秒数 FAIL；0 = 关闭）                                                              |
+| `qa.max_dark_sec`               |                 | `8.0`                   | 机制常数（I-020 纯底色段门：qa_frames `--check` 内容区无内容像素持续 ≥ 此秒数 FAIL；0 = 关闭）                                                              |
 | `archify.min_diagrams`          |                 | `1`                     | 丰富度地板：views 图数下限；目标值由本集 toml 覆写（策略声明）                                                                 |
 | `archify.min_cues`              |                 | `2`                     | cue 总数下限；同上                                                                                                             |
 | `archify.min_anchor_ratio`      |                 | `0.10`                  | 句级锚定率下限 ∈ [0,1]（ISSUE-188：按句统计）                                                                                  |
@@ -190,14 +192,14 @@ schema、默认值与校验的单一事实源是 [scripts/config.py](../scripts/
 
 ### 交付归档（deliver 子命令）
 
-终渲产物 `out/final.mp4` 是 gitignored 的**新鲜渲槽位**（每次重渲直接覆盖）；`deliver` 把成片复制进跨集统一归档根，按 `<根>/<系列 id>/<集标题> v<N>.mp4` 管理——系列 id 与集标题的唯一事实源是 `$W/series.json`（发布顺序 SSOT，此处不新增配置副本），版本号 N 实时扫描目标目录取既有最大号 +1（零状态文件，目录内容即事实源；不回填洞）。同字节重投自动跳过不升版；`.part` 原子落位；绝不覆写既有版本（大小写不敏感文件系统兜底，判据见脚本头）。
+终渲产物 `out/final.mp4` 是 gitignored 的**新鲜渲槽位**（每次重渲直接覆盖）；`deliver` 把成片复制进跨集统一归档根，按 `<根>/<系列 id>/<集标题> v<N>.mp4` 管理——系列 id 与集标题的唯一事实源是 `$W/series.json`（发布顺序 SSOT，此处不新增配置副本），版本号 N 实时扫描目标目录取既有最大号 +1（零状态文件，目录内容即事实源；不回填洞）。同字节重投自动跳过不升版；`.part` 原子落位；绝不覆写既有版本（大小写不敏感文件系统兜底，判据见脚本头）。成片落位的同段把 out/ 下同名 captions.srt/.vtt（en 版 captions.en.*）按 `<集标题> vN[.en].srt/.vtt` 带出：缺失格式打提示且不阻塞成片交付，字幕更新随成片下一版本进档（同字节跳过分支只补档字幕、不重写已在档字幕）。
 
 ```bash
 uv run --no-project $T/scripts/pipeline.py --project $P deliver [--root ~/Documents/video] [--dry-run]
 ```
 
-- **根路径两渠道**（解析序：`--root` 一次性/prompt 指定 > env `VIBE_VIDEO_DELIVER_ROOT` 持久统一配置）：机器属性，**永不写进受版本控制的 toml**——同 `tts.server` / tts-store 立场（执法：[tests/test_config.py](../tests/test_config.py) 的 machine-property 用例）。相对路径锚 `$W`（绝不锚 CWD）；两渠道皆无则大声退出并列出用法。双语集 en 版：`deliver --lang en` 归档 `<集标题> vN.en.mp4`，版本扫描按语言独立（fullmatch 后缀隔离，与 zh 互不抬号）。
-- **触发形态**：显式子命令，**刻意不串联进 `render --final`**——编排层完成行 `>> render 完成` 是 [references/10](./10-final-render.md) 钉死的判完成信号，串联外部写操作会在失败时产生「标记已打 + 退出码非零」的混合信号；与 `captions` 同为 ⑩ 的显式交付命令。用户在 prompt 给出目标路径时，agent 在终渲成功后显式执行 `deliver --root <路径>`（契约见 references/10 §交付归档）。
+- **根路径两渠道**（解析序：`--root` 一次性/prompt 指定 > env `VIBE_VIDEO_DELIVER_ROOT` 持久统一配置）：机器属性，**永不写进受版本控制的 toml**——同 `tts.server` / tts-store 立场（执法：[tests/test_config.py](../tests/test_config.py) 的 machine-property 用例）。相对路径锚 `$W`（绝不锚 CWD）；两渠道皆无则大声退出并列出用法。双语集 en 版：`deliver --lang en` 归档 `<集标题> vN.en.mp4`，版本扫描按语言独立（fullmatch 后缀隔离，与 zh 互不抬号）；字幕同段按 `captions.en.{srt,vtt}` 带出为 `<集标题> vN.en.{srt,vtt}`。
+- **触发形态**：显式子命令，**刻意不串联进 `render --final`**——编排层完成行 `>> render 完成` 是 [references/10](./10-final-render.md) 钉死的判完成信号，串联外部写操作会在失败时产生「标记已打 + 退出码非零」的混合信号；与 `captions` 同为 ⑩ 的显式交付命令。用户在 prompt 给出目标路径时，agent 在终渲成功后显式执行 `deliver --root <路径>`（契约见 references/10 §交付归档）；成片归档会同时带出同名字幕三件套，故 `captions` 须先于 `deliver` 执行（缺失格式仅提示、不阻塞成片）。
 - **扇出**：deliver 不在 `--series` 白名单——写用户目录且累积版本文件的交付操作须显式逐集执行。
 
 ## 四、复用边界（显式权衡）
@@ -213,9 +215,16 @@ uv run --no-project $T/scripts/pipeline.py --project $P deliver [--root ~/Docume
 
 **时序常数单一事实源** = 每集 `video/src/timing.json`（句间/幕间/片头/片尾/幕间淡入淡出）：`timing.ts` 经 `resolveJsonModule` 同步 import，Python 侧（qa_frames/captions/check_script）经 `timeline.py` 直读同一文件——改节奏只动 JSON，双语言镜像漂移结构性不存在。**渲染主机约束**：三集未内嵌 CJK 字体（PingFang SC/Songti SC/SF Mono 系统栈），渲染仅限 macOS；两个重启触发器见 [references/08 事实条](./08-remotion-implementation.md)。
 
+### 媒体面派生链与改稿再生（图源 candidate / 录制 sidecar / 配音 manifest）
+
+图示素材与配音都是派生物：改上游真源后只能管线再生，**勿手改产物清单**。
+
+- **图示链**（改图后）：图源真源是 PROJECT 根（`archify.html_dir` 同锚，见上方字段表）`docs/diagrams/<slug>/` 的 candidate JSON——archify 全局约定的图源唯一权威，入库；出图 HTML 落 `archify.html_dir`（同 PROJECT 锚，本地产）。做法：改 candidate → `/archify` 重出 HTML → `record_archify_all.py --project $P` 重录受影响图（换 worktree 全量重录属常规操作）。改图/改 views 后旧产物未删时，重录必须加 `--force`（或 `--only <slug> --force` 定点）——齐备判定只看产物文件是否齐（mtime/章节集两判据），不感知 HTML/candidate 内容漂移，缺省按「产物已齐」逐图跳过，draft 吸收的仍是旧素材而下游 build/check/qa 全绿（静默假绿）。坑位：`$P/video/public/archify/*.json` 是**录制 sidecar**（chapters/`capture_fps` 等实测与人工审定 `type` 的入库记录），不是 candidate——当 candidate 改会漏掉重出 HTML 这步，重录的仍是旧图。
+- **配音链**（改 narration 后）：`video/public/audio/manifest.json` 每句 `durationSec` 是 mp3 实测时长，下游时间轴按它排布。做法：改稿后走 `tts` 再生（幂等缓存只重录变更句块）。坑位：TTS 服务不可用时把重配登记为待办（如内容仓 issue 台账），**勿手改 manifest 文本**——manifest 随 `audio/` 整目录 gitignored、不入库，手改即与 mp3 静默失真且 git 无痕，下游按假时长排时间轴；草声重合成秒级、克隆档有 digest 缓存，等服务恢复后再生即可。
+
 ### 双语渲染（zh 主稿 + en 对齐译稿，可选）
 
-「语言」是与阶段序列正交的维度，分三层（RSI-004；逐字稿对齐与译写规约见 [references/03](./03-narration.md)，画面文案 i18n 见 [references/08](./08-remotion-implementation.md)，配音决策见 [references/07](./07-tts-voice.md)）：
+「语言」是与阶段序列正交的维度，分三层（I-004；逐字稿对齐与译写规约见 [references/03](./03-narration.md)，画面文案 i18n 见 [references/08](./08-remotion-implementation.md)，配音决策见 [references/07](./07-tts-voice.md)）：
 
 | 层 | 载体 | 职责 |
 | --- | --- | --- |
@@ -226,7 +235,7 @@ uv run --no-project $T/scripts/pipeline.py --project $P deliver [--root ~/Docume
 - **路径约定**：主语言 zh 与改造前逐字节一致；en 为 `script/narration.en.{md,json}`、`video/public/audio/en/`（独立 `.engine` 护栏）、`out/captions.en.{srt,vtt}`、`out/{draft,final}.en.mp4`、`out/frames.en/`、交付 `<标题> vN.en.mp4`（版本号按语言独立）。英文时间轴由英文配音实测时长自动重排——分镜 beat 以句 id 取窗，语言无关。
 - **对齐与失鲜**：`narration.en.md` 与主稿句 id 1:1（`build --lang en` 硬对齐门）；基线锁 `narration.en.lock.json` 记录翻译时的主稿句 digest，主稿改稿后 `check --lang en` 点名失配句。重建**不自动接受**改过的主稿（gettext fuzzy 语义）：译句改写即视为已重译、自动刷新；译文无需改动时 `build --lang en --accept <ids>` 显式确认。
 - **缺省语义（昂贵命令显式化）**：`build` / `check` / `captions` / `status` 缺省跑全部声明语言；**`tts` / `render` / `deliver` / `all` 缺省只跑 zh**（声明多语言而未指定即报错提示 `--lang`），显式多值才顺序执行且完成行按语言分打；`qa` 恒单语言（按视频文件名 `.en` 后缀推断）。
-- **本人声音追配（RSI-034）**：既有 zh 集追加 en 版可在 `[tts.en]` 声明 `engine = "indextts"` + 跨语种 `ref`/`style`（触发话术与完整流程见 [references/07](./07-tts-voice.md)「双语配音」；跨语种克隆必须先试听；**en 的克隆配音是独立的一次人工显式要求**——实跑 `tts --lang en --final-voice`，RSI-040）。
+- **本人声音追配（I-034）**：既有 zh 集追加 en 版可在 `[tts.en]` 声明 `engine = "indextts"` + 跨语种 `ref`/`style`（触发话术与完整流程见 [references/07](./07-tts-voice.md)「双语配音」；跨语种克隆必须先试听；**en 的克隆配音是独立的一次人工显式要求**——实跑 `tts --lang en --final-voice`，I-040）。
 - **骨架分代**：改 frozen 骨架文件引入语言维度属新代（工作区 `vibe-video.toml` 的 `[[skeleton.generation]]` 登记旧代指纹与花名册，格式见 `skeleton.toml`「骨架分代」节；`verify_skeleton.py` 执法原子性——半同步集报 `GENERATION-MIXED`）；zh 渲染逐像素不变，旧代集重渲时按代整组同步。
 
 ## 六、新集脚手架清单
@@ -238,10 +247,10 @@ uv run --no-project $T/scripts/pipeline.py --project $P deliver [--root ~/Docume
    落盘哨兵 `.vibe-video-root`、空 series.json/series.md、voices/ 模板、vibe-video.toml 与工作区级薄包装。（可选）`export VIBE_VIDEO_DELIVER_ROOT=<目录>` 持久配置交付归档根——机器属性不进 toml，见 §三「交付归档」。结尾点名的登记系列 / 录样本指纹 / 声明受检面等人工事项是刻意不代做的内容决策。
 1. 实例化骨架（替代旧的「`cp -r` 任一既有集」——那句话给 391 行冻结基建留了 4 个同权真理声明者；建集模式自 CWD 锚定 `$W/episodes/`，须在工作区内执行）：
    ```bash
-   uv run --no-project $T/scripts/scaffold.py <slug>-video --title "本集标题"
+   uv run --no-project $T/scripts/scaffold.py <slug> --title "本集标题"
    # 开箱即 edge 草声（无需样本）；--ref/--ref-sha1 首次重配前补齐、--style 是终声档锚点
    ```
-   scaffold 按 skeleton.toml 复制 frozen 文件 + 渲染 4 个模板（package.json / theme.ts / pipeline.toml / README），**刻意不生成 scenes/**（样例留在模板里）、不改 .gitignore（ignore 规则随工作区模板落盘、已通配到分集级）、不写 series.json。跑完立刻 `uv run --no-project $T/scripts/verify_skeleton.py` 确认新集与模板零漂移。
+   scaffold 按 skeleton.toml 复制 frozen 文件 + 渲染 4 个模板（package.json / theme.ts / pipeline.toml / README），**刻意不生成 scenes/**（样例留在模板里）、不改 .gitignore（ignore 规则随工作区模板落盘、已通配到分集级）、不写 series.json。slug 即目录名（= series.json 的 slug），机制对 -video 后缀无假设；既有集目录带 -video 后缀仍合法（历史命名形态）。跑完立刻 `uv run --no-project $T/scripts/verify_skeleton.py` 确认新集与模板零漂移。
 2. `theme.ts` 换本集概念色；`video/src/scenes/*` 与 `Main.tsx` 注册表全部新写。
 3. `cd video && pnpm install`（**裸 install，勿加 `--ignore-workspace`**）；装完检查宿主仓库根 lockfile 零变更。
    > pnpm ≥12 加 `--ignore-workspace` 会把工程自身 `video/pnpm-workspace.yaml`（`packages: []`
@@ -277,13 +286,13 @@ Remotion 对超过 3 人的公司需商业授权（个人/小团队免费）；e
 
 流水线会程序化驱动三类**浏览器动作**（操作系统进程；与 08 / skeleton.toml 的「chrome 层」——UI 外壳排版组件——同名不同物）：Stage ① 信源抓取、Stage ⑥ archify 录制器（Playwright `channel="chrome"` 起系统 Chrome 的无头实例）与 Stage ⑨/⑩ Remotion render/still（Remotion 自带无头浏览器，渲染完自退）。
 
-- **三级渠道优先级与 Headless 缺省（RSI-033）**：
+- **三级渠道优先级与 Headless 缺省（I-033）**：
   1. **Tier 1（零浏览器）**：公开静态网页与 API 一律走 `read_url_content` / HTTP 客户端（零进程开销）；
   2. **Tier 2（Headless Chrome + 单实例跨任务/跨图复用）**：凡需 JS 渲染、DOM 测量或 CDP 录屏的任务，一律强制 `headless=True`（严禁在用户桌面上打开可见 Chrome 窗口），且在同一批次内复用单个 `Browser` 实例、仅按页/按章新建并关闭 `BrowserContext`；
   3. **Tier 3（受控可见主 Profile 豁免）**：仅当公开页面被强登录墙拦截需复用用户已认证 Chrome 主 Profile（遵循 `Browser Validation Protocol`，严禁在 Sandbox 浏览器跳转 Google 同意屏或要求粘贴凭证）或用户显式要求打开 `remotion studio` 时才允许可见窗口，且提取完必须关闭临时 Tab。
-- **跨图复用与单图异常隔离重启（RSI-033，演进自 RSI-031）**：录制器 `record_archify.py` **跨章单 browser + 每章独立 context**；批量器 `record_archify_all.py` 默认开启**进程内跨图复用单 Headless Chrome 实例**（`--reuse-browser` 默认 `True`，`run_batch_reusing_browser`）——省去 67 张图逐图冷启动 Chrome 进程树（Main + GPU + Renderer + Utility）的系统开销。为兼顾复用效率与故障隔离，批量器内置**单图异常隔离重启 supervisor**：单图抛 `Exception` / `SystemExit` 或 `browser.is_connected()` 断连时，立即 `_close_browser_quietly` 销毁旧实例并在下一张图按需拉起全新 Headless Chrome，防止半死连接传染整批（需退回逐图独立子进程时传 `--no-reuse-browser`）。全链路**串行**的理由不变 = 多实例互抢 **CPU/GPU 资源**会掉帧、`--min-fps` 只告警不失败，掉帧静默污染产物。
-- **生命周期结构化**（RSI-031）：录制器 `launched_browser` contextmanager 保证 launch/close 成对——`sys.exit`（泵/编码失败）与 Playwright TimeoutError（等待超时）出口一律必关；每章 context 另有 `_close_ctx_quietly` 幂等兜底。
-- **自动化孤儿巡检与一键回收（`doctor --clean-browsers`，RSI-033）**：针对 `kill -9` / 外部强杀遗留的 `ppid=1` 孤儿进程（含 Headless Chrome 与自动化可见 Chrome），`pipeline.py doctor` 自动调用 `scan_automation_browsers()` 巡检告警，`pipeline.py --project $P doctor --clean-browsers` 一键向 `ppid==1` 的自动化孤儿主进程发送 `SIGTERM`（在途 `ppid!=1` 实例与用户日常 Chrome 零触碰）。手工复核与窄杀备查：
+- **跨图复用与单图异常隔离重启（I-033，演进自 I-031）**：录制器 `record_archify.py` **跨章单 browser + 每章独立 context**；批量器 `record_archify_all.py` 默认开启**进程内跨图复用单 Headless Chrome 实例**（`--reuse-browser` 默认 `True`，`run_batch_reusing_browser`）——省去 67 张图逐图冷启动 Chrome 进程树（Main + GPU + Renderer + Utility）的系统开销。为兼顾复用效率与故障隔离，批量器内置**单图异常隔离重启 supervisor**：单图抛 `Exception` / `SystemExit` 或 `browser.is_connected()` 断连时，立即 `_close_browser_quietly` 销毁旧实例并在下一张图按需拉起全新 Headless Chrome，防止半死连接传染整批（需退回逐图独立子进程时传 `--no-reuse-browser`）。全链路**串行**的理由不变 = 多实例互抢 **CPU/GPU 资源**会掉帧、`--min-fps` 只告警不失败，掉帧静默污染产物。
+- **生命周期结构化**（I-031）：录制器 `launched_browser` contextmanager 保证 launch/close 成对——`sys.exit`（泵/编码失败）与 Playwright TimeoutError（等待超时）出口一律必关；每章 context 另有 `_close_ctx_quietly` 幂等兜底。
+- **自动化孤儿巡检与一键回收（`doctor --clean-browsers`，I-033）**：针对 `kill -9` / 外部强杀遗留的 `ppid=1` 孤儿进程（含 Headless Chrome 与自动化可见 Chrome），`pipeline.py doctor` 自动调用 `scan_automation_browsers()` 巡检告警，`pipeline.py --project $P doctor --clean-browsers` 一键向 `ppid==1` 的自动化孤儿主进程发送 `SIGTERM`（在途 `ppid!=1` 实例与用户日常 Chrome 零触碰）。手工复核与窄杀备查：
   ```bash
   # ① 统一巡检与一键回收（推荐，覆盖 --headless 与 playwright/puppeteer/.temp 自动化可见孤儿）
   uv run --no-project $T/scripts/pipeline.py --project $P doctor --clean-browsers

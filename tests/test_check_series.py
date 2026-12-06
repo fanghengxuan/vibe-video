@@ -9,8 +9,9 @@ seriesList[]）也在此固定：规则 1 跨系列全局，规则 2/3/4 按系�
 PROJECT 锚（工作区所在 git 仓库根）的两种形态各有专门用例：tmp 树无 .git 时
 回退工作区自身；宿主层 .git 为**文件**（git worktree 指针，内容 `gitdir: …`）
 时锚到宿主层——FAIL 消息里的 `relative_to(PROJECT)` 路径形态即锚点的可观测
-证据。工程级受检面（project_globs）与规则 7/8 的系列 id 集都住工作区
-vibe-video.toml（内容策略随内容走），空默认的「不激活」态同样被钉住。
+证据。工程级受检面（project_globs）、规则 7/8 的系列 id 集与规则 7 的署源
+豁免位（source_credit，I-080）都住工作区 vibe-video.toml（内容策略随内容走），
+空默认的「不激活」态同样被钉住。
 """
 
 from __future__ import annotations
@@ -248,6 +249,142 @@ def test_dead_link_fails(tmp_path):
     assert rc == 1 and "规则5" in out and "video-package" in out
 
 
+# ------------------------------------------------- 规则 5 判据两盲区（I-089）
+
+
+def test_bare_relative_dead_link_fails(tmp_path):
+    """盲区①：裸相对链接（无 ./ 前缀）此前整体漏检——287 条漏网形态的钉子。
+
+    裸链按链接所在文件的深度解析：`series.json` 从嵌套 README 出发指向不
+    存在的 episodes/ep-a/series.json，同为死链（作者「以为在根」正是漏网
+    语境），一并钉住。"""
+    files = {
+        "episodes/ep-a/README.md": (
+            "# 甲集标题\n[裸死链](docs/missing.md)、[根误链](series.json)\n"
+        )
+    }
+    ws = build_workspace(tmp_path, [S("t", EP1, EP2)], files)
+    rc, out = run_series_check(ws)
+    assert rc == 1 and "规则5" in out and "docs/missing.md" in out
+    assert "series.json" in out
+
+
+def test_bare_link_external_forms_and_existing_target_not_flagged(tmp_path):
+    """裸匹配辖域钉子：scheme/锚点/站绝对不做磁盘判定；按深度解析存在的裸链静默。"""
+    files = {
+        "episodes/ep-a/README.md": (
+            "# 甲集标题\n[外链](https://example.com/x)、[锚](#sec)、"
+            "[站绝对](/ThreeFish-AI/vibe-video)、[现存](script/narration.md)\n"
+        )
+    }
+    ws = build_workspace(tmp_path, [S("t", EP1, EP2)], files)
+    rc, out = run_series_check(ws)
+    assert rc == 0, out
+
+
+def test_md_code_span_and_fence_links_not_flagged(tmp_path):
+    """示例链接不是真链接：code span 与围栏块内的 `](./x)` 剥除后不执法。"""
+    files = {
+        "episodes/ep-a/README.md": (
+            "# 甲集标题\n`[示例](./missing.md)` 与围栏：\n\n"
+            "```\n[围栏示例](./gone.md)\n```\n"
+        )
+    }
+    ws = build_workspace(tmp_path, [S("t", EP1, EP2)], files)
+    rc, out = run_series_check(ws)
+    assert rc == 0, out
+
+
+def test_cross_paragraph_stray_backticks_keep_links_scanned(tmp_path):
+    """I-089 评审订正：跨段落的孤立反引号不构成 code span——其间真实渲染的
+    链接不得被剥出扫描面（修前 `+[^`]*`+ 跨行吞链：前缀形态相对 main 属
+    执法面回归——base 原文直扫能抓、修前分支漏；裸形态随 BARE_LINK_RE 新增）。"""
+    files = {
+        "episodes/ep-a/README.md": (
+            "# 甲集标题\n\n段一有孤立反引号 `\n\n"
+            "[前缀死链](./missing.md) 与 [裸死链](docs/gone.md)\n\n"
+            "段二再一个孤立反引号 `\n"
+        )
+    }
+    ws = build_workspace(tmp_path, [S("t", EP1, EP2)], files)
+    rc, out = run_series_check(ws)
+    assert rc == 1 and "规则5" in out, out
+    assert "./missing.md" in out and "docs/gone.md" in out
+
+
+def test_ts_call_shape_not_flagged_as_bare_link(tmp_path):
+    """.ts/.tsx 刻意不放宽裸匹配：`cells[i](row)` 调用形状与裸链接同形。"""
+    files = {
+        "episodes/ep-a/video/src/rows.ts": (
+            "export const pick = (cells: unknown[], i: number, row: unknown) =>\n"
+            "  (cells[i] as (r: unknown) => unknown)(row);\n"
+        )
+    }
+    ws = build_workspace(tmp_path, [S("t", EP1, EP2)], files)
+    rc, out = run_series_check(ws)
+    assert rc == 0, out
+
+
+def _init_git_repo(root: Path) -> None:
+    """fixture 内真 git 仓：init + 全量首提交（身份内联覆盖，防宿主全局缺配置）。"""
+    subprocess.run(["git", "-C", str(root), "init", "-q"], check=True)
+    subprocess.run(["git", "-C", str(root), "add", "-A"], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(root),
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-qm",
+            "fixture baseline",
+        ],
+        check=True,
+    )
+
+
+def test_untracked_target_warns_in_git_workspace(tmp_path):
+    """盲区②：目标留盘但未跟踪 → WARN（作者本地全绿、净 clone 即死链的假绿）；
+    已跟踪目标静默。WARN 不改退出码（稳定后转 FAIL 的过渡语义）。"""
+    ws = build_workspace(tmp_path, [S("t", EP1, EP2)], {"draft.md": "素材\n"})
+    _init_git_repo(tmp_path)
+    (ws / "notes.md").write_text("个人草稿\n", encoding="utf-8")  # commit 后落盘=未跟踪
+    (ep_root(ws, EP1) / "README.md").write_text(
+        "# 甲集标题\n[未跟踪](../../notes.md)、[已跟踪](../../draft.md)\n",
+        encoding="utf-8",
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 0, out
+    assert out.count("目标未入库") == 1 and "notes.md" in out
+
+
+def test_ignored_target_warns_in_git_workspace(tmp_path):
+    """盲区②同族：.gitignore 挡住的目标留盘假绿 → WARN。"""
+    ws = build_workspace(tmp_path, [S("t", EP1, EP2)], {})
+    (tmp_path / ".gitignore").write_text("ws/local-cache.log\n", encoding="utf-8")
+    (ws / "local-cache.log").write_text("cache\n", encoding="utf-8")
+    _init_git_repo(tmp_path)  # add -A 遵循 .gitignore：log 不入库
+    (ep_root(ws, EP1) / "README.md").write_text(
+        "# 甲集标题\n[忽略文件](../../local-cache.log)\n", encoding="utf-8"
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 0, out
+    assert "目标未入库" in out and "local-cache.log" in out
+
+
+def test_no_untracked_warn_without_git_repo(tmp_path):
+    """非 git 环境（独立工作区）：无跟踪态可判，只做磁盘存在性判定。"""
+    ws = build_workspace(tmp_path, [S("t", EP1, EP2)], {"notes.md": "n\n"})
+    (ep_root(ws, EP1) / "README.md").write_text(
+        "# 甲集标题\n[本地](../../notes.md)\n", encoding="utf-8"
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 0 and "目标未入库" not in out
+
+
 def test_accent_not_in_theme_fails(tmp_path):
     bad = {**EP1, "accents": ["#F5C542", "#123456"]}
     ws = build_workspace(tmp_path, [S("t", bad, EP2)], {})
@@ -347,6 +484,23 @@ def test_registered_episode_no_orphan_message(tmp_path):
     assert rc == 0 and "未登记到 series.json" not in out
 
 
+def test_orphan_under_group_named_like_registered_slug(tmp_path):
+    """同名组目录不豁免下钻（I-090）：组 ctx 与已登记 slug ctx 撞名时，
+    判型（组目录无 script/ 直接子目录）先于名字判重——组下未登记新集照常
+    FAIL，同名已登记集自身不误报。"""
+    nested = {**EP1, "slug": "ctx", "path": "episodes/ctx/ctx"}
+    ws = build_workspace(tmp_path, [S("t", nested)], {})
+    orphan = ws / "episodes" / "ctx" / "new-unreg"
+    (orphan / "script").mkdir(parents=True)
+    (orphan / "script" / "narration.md").write_text(
+        "## P0\n\n- [p0-01] 独立成片。\n", encoding="utf-8"
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 1 and "规则4" in out and "new-unreg" in out
+    assert "已有 narration.md" in out
+    assert "ctx 未登记到 series.json" not in out
+
+
 # ---------------------------------------------------------------- 撞色（规则 4 系列内）
 
 
@@ -373,6 +527,64 @@ def test_occupied_hex_info_line_present(tmp_path):
     rc, out = run_series_check(ws)
     assert rc == 0 and "INFO 规则4：t 已用色" in out
     assert EP1["accents"][0] in out and EP2["accents"][0] in out
+
+
+# ---------------------------------------------------------------- 概念色对比度预检（规则 4，I-086）
+
+#: 带 bg 底座的 theme 模板——真树底座恒定 #0E1116（references/08 契约 1，
+#: 冻结模板复制而来必含 bg）；默认 build_workspace 模板无 bg，恰覆盖
+#: 「theme.ts 在但缺 bg 令牌」的中间态降级路径。
+THEME_BG = """export const theme = {{
+  bg: '#0E1116',
+  v1: '{accent}',
+}} as const;
+"""
+
+
+def test_accent_contrast_below_threshold_fails(tmp_path):
+    """accents 概念色对 theme bg <4.5:1 登记即拦（I-086）——不等 QA 末端。
+
+    #8260E8 对 #0E1116 = 4.31:1 是触发本规则的实案色值；错误信息须给全
+    现值 / 比值 / 阈值 / 建议方向（提亮该色或换系列空槽）。"""
+    bad = {**EP1, "accents": ["#8260E8"]}
+    ws = build_workspace(
+        tmp_path,
+        [S("t", bad)],
+        {
+            f"episodes/{EP1['slug']}/video/src/design/theme.ts": THEME_BG.format(
+                accent="#8260E8"
+            )
+        },
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 1 and "规则4" in out and "#8260E8" in out
+    assert "4.31" in out and "4.5" in out and "≥4.5:1" in out
+
+
+def test_accent_contrast_ok_passes(tmp_path):
+    """达标概念色零噪音：金色 #F5C542 对 #0E1116 ≈11.6:1，不刷对比度行。"""
+    ws = build_workspace(
+        tmp_path,
+        [S("t", EP1)],
+        {
+            f"episodes/{EP1['slug']}/video/src/design/theme.ts": THEME_BG.format(
+                accent=EP1["accents"][0]
+            )
+        },
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 0, out
+    assert "对比度" not in out
+
+
+def test_theme_without_bg_token_warns_and_skips(tmp_path):
+    """theme.ts 在但未解析出 bg 令牌（默认 fixture 模板即此形态）：WARN 跳过
+    预检、不 FAIL——与「缺 theme.ts」同档分级执法，硬拦会重造登记期死锁
+    （真树冻结模板必含 bg；qa_frames --check-theme 末端仍执法兜底）。"""
+    ws = build_workspace(tmp_path, [S("t", EP1, EP2)], {})
+    rc, out = run_series_check(ws)
+    assert rc == 0 and "WARN 规则4" in out and "未解析出 bg" in out
+    assert "跳过 accents 对比度预检" in out
 
 
 # ---------------------------------------------------------------- 可渲染性（规则 6）
@@ -514,7 +726,7 @@ def test_rule7_course_word_in_narration_fails(tmp_path):
         tmp_path, [S("claude-code-explained", COURSE_S)], {}, toml=COURSE_TOML
     )
     (ep_root(ws, COURSE_S) / "script/narration.md").write_text(
-        "## P0\n\n- [p0-02] 课程作者拆过源码，他说……\n", encoding="utf-8"
+        "## P0\n\n- [p0-02] 课程作者拆解过源码，他说……\n", encoding="utf-8"
     )
     rc, out = run_series_check(ws)
     assert rc == 1 and "规则7" in out and "课程" in out
@@ -545,12 +757,12 @@ def test_rule7_site_url_in_scene_fails(tmp_path):
 
 
 def test_rule7_anonymized_attribution_passes(tmp_path):
-    """三级证据归属匿名化后的合法形态：有人拆过它的源码。"""
+    """三级证据归属匿名化后的合法形态：有人拆解过它的源码。"""
     ws = build_workspace(
         tmp_path, [S("claude-code-explained", COURSE_S)], {}, toml=COURSE_TOML
     )
     (ep_root(ws, COURSE_S) / "script/narration.md").write_text(
-        "## P0\n\n- [p0-02] 有人拆过它的源码，他说……\n", encoding="utf-8"
+        "## P0\n\n- [p0-02] 有人拆解过它的源码，他说……\n", encoding="utf-8"
     )
     rc, out = run_series_check(ws)
     assert rc == 0, out
@@ -563,7 +775,7 @@ def test_rule7_research_layer_not_policed(tmp_path):
     )
     (ep_root(ws, COURSE_S) / "research").mkdir(parents=True)
     (ep_root(ws, COURSE_S) / "research/source-notes.md").write_text(
-        "课程作者拆过源码（具名归属，仓内义务）。\n", encoding="utf-8"
+        "课程作者拆解过源码（具名归属，仓内义务）。\n", encoding="utf-8"
     )
     rc, out = run_series_check(ws)
     assert rc == 0, out
@@ -639,6 +851,318 @@ def test_rule7_chapter_id_prefix_suffix_ascii_still_exempt(tmp_path):
     )
     rc, out = run_series_check(ws)
     assert rc == 0, out
+
+
+# ── 规则 7 · 署源豁免（I-080，2026-10-29「首尾署源」审批）─────────────────────
+#: 用户审批政策：视频首尾部各设一个既定署源位（片头署源角标 + 片尾署源句，
+#: 说明源信息来自 Learn Claude Code），其余观众层保持零信源痕迹。豁免是白名单
+#: 双键（narration_ids 句 id + scene_stems 场景 stem），住工作区
+#: vibe-video.toml——与 course_series_ids 同构的内容策略分置。「无配置 =
+#: 现状」由本文件既有规则 7 用例（全部不带 source_credit）整体回归钉住。
+
+
+def credit_toml(
+    ids: str = 'narration_ids = ["p0-02"]',
+    stems: str = 'scene_stems = ["P0Hook"]',
+    slug: str = "ep-course",
+) -> str:
+    """署源豁免 toml 生成器——键形态对齐真配置面（嵌套表带引号 slug 键）。"""
+    return (
+        "[check_series]\n"
+        'course_series_ids = ["claude-code-explained"]\n'
+        "\n"
+        f'[check_series.source_credit."{slug}"]\n'
+        f"{ids}\n"
+        f"{stems}\n"
+    )
+
+
+#: 署源用例的基准 narration：p0-02 是登记句，其 beat 备注块随之豁免——
+#: note 内容保持干净（「豁免面吃掉禁词」的判定走各用例自己的注入）。
+CREDIT_NARRATION = (
+    "## P0 冷开场\n"
+    "\n"
+    "> 画面：干净 beat 备注\n"
+    "\n"
+    "- [p0-01] 普通句。\n"
+    "- [p0-02] 既定署源位句。\n"
+    "- [p0-03] 普通句。\n"
+)
+
+
+def test_rule7_credit_line_and_beat_note_pass(tmp_path):
+    """豁免句口播行 + 其 beat 画面备注块同随豁免——署源角标与署源句的合法形态。"""
+    ws = build_workspace(
+        tmp_path, [S("claude-code-explained", COURSE_S)], {}, toml=credit_toml()
+    )
+    (ep_root(ws, COURSE_S) / "script/narration.md").write_text(
+        "## P0 冷开场\n"
+        "\n"
+        "> 画面：片头署源角标——learn.shareai 出处在既定位展示\n"
+        "\n"
+        "- [p0-01] 普通句。\n"
+        "- [p0-02] 本片改编自开源课程 Learn Claude Code。\n"
+        "- [p0-03] 普通句。\n",
+        encoding="utf-8",
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 0, out
+
+
+def test_rule7_credit_same_beat_other_line_fails(tmp_path):
+    """同一 beat 内未登记句照常执法——豁免是句 id 白名单，不是 beat 全免。"""
+    ws = build_workspace(
+        tmp_path, [S("claude-code-explained", COURSE_S)], {}, toml=credit_toml()
+    )
+    (ep_root(ws, COURSE_S) / "script/narration.md").write_text(
+        CREDIT_NARRATION.replace("- [p0-03] 普通句。\n", "- [p0-03] 课程作者说……\n"),
+        encoding="utf-8",
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 1 and "规则7" in out and "课程" in out
+
+
+def test_rule7_credit_header_note_still_policed(tmp_path):
+    """文件头部格式约定 note 不属于任何 beat——不因首句豁免被连带（边界钉死）。"""
+    ws = build_workspace(
+        tmp_path, [S("claude-code-explained", COURSE_S)], {}, toml=credit_toml()
+    )
+    (ep_root(ws, COURSE_S) / "script/narration.md").write_text(
+        "# 逐字稿\n\n> **格式约定**：参照课程站点规范。\n\n" + CREDIT_NARRATION,
+        encoding="utf-8",
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 1 and "规则7" in out and "课程" in out
+
+
+def test_rule7_credit_zhandian_word_also_exempt(tmp_path):
+    """「站点」词（课程系执法）与强标识共用同一豁免滤网——登记句内允许站点指称。"""
+    ws = build_workspace(
+        tmp_path, [S("claude-code-explained", COURSE_S)], {}, toml=credit_toml()
+    )
+    (ep_root(ws, COURSE_S) / "script/narration.md").write_text(
+        CREDIT_NARRATION.replace(
+            "- [p0-02] 既定署源位句。\n", "- [p0-02] 课程站点上还有一张图。\n"
+        ),
+        encoding="utf-8",
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 0, out
+
+
+def test_rule7_credit_en_narration_same_ids_pass(tmp_path):
+    """en 译稿按同一句 id 豁免（zh/en 同 id 契约）；未登记句在 en 仍执法。
+    zh 主稿须同步落 p0-02——句 id 存在性校验以 zh 主稿为准（规格：防 typo）。"""
+    ws = build_workspace(
+        tmp_path, [S("claude-code-explained", COURSE_S)], {}, toml=credit_toml()
+    )
+    (ep_root(ws, COURSE_S) / "script/narration.md").write_text(
+        CREDIT_NARRATION, encoding="utf-8"
+    )
+    (ep_root(ws, COURSE_S) / "script/narration.en.md").write_text(
+        "## P0\n\n- [p0-02] Adapted from Learn Claude Code.\n", encoding="utf-8"
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 0, out
+    (ep_root(ws, COURSE_S) / "script/narration.en.md").write_text(
+        "## P0\n\n- [p0-02] Adapted from Learn Claude Code.\n"
+        "- [p0-03] See learn.shareai for more.\n",
+        encoding="utf-8",
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 1 and "规则7" in out and "learn.shareai" in out
+
+
+def test_rule7_credit_storyboard_row_passes(tmp_path):
+    """storyboard 行内句 id token 与白名单有交集即整行豁免（句的派生面跟随）。"""
+    ws = build_workspace(
+        tmp_path, [S("claude-code-explained", COURSE_S)], {}, toml=credit_toml()
+    )
+    (ep_root(ws, COURSE_S) / "script/narration.md").write_text(
+        CREDIT_NARRATION, encoding="utf-8"
+    )
+    (ep_root(ws, COURSE_S) / "script/storyboard.md").write_text(
+        "## P0\n"
+        "\n"
+        "| 镜 | 句区间 | 画面 |\n"
+        "|---|---|---|\n"
+        "| 0-A | p0-01..p0-02 | 片头署源角标（learn.shareai） |\n"
+        "| 0-B | p0-03..p0-04 | 普通镜 |\n",
+        encoding="utf-8",
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 0, out
+
+
+def test_rule7_credit_storyboard_other_row_fails(tmp_path):
+    """未登记句区间的 storyboard 行照常执法——行级豁免不外溢。"""
+    ws = build_workspace(
+        tmp_path, [S("claude-code-explained", COURSE_S)], {}, toml=credit_toml()
+    )
+    (ep_root(ws, COURSE_S) / "script/narration.md").write_text(
+        CREDIT_NARRATION, encoding="utf-8"
+    )
+    (ep_root(ws, COURSE_S) / "script/storyboard.md").write_text(
+        "## P0\n"
+        "\n"
+        "| 镜 | 句区间 | 画面 |\n"
+        "|---|---|---|\n"
+        "| 0-A | p0-01..p0-02 | 片头署源角标（learn.shareai） |\n"
+        "| 0-B | p0-03..p0-04 | 对照 s01 讲解 |\n",
+        encoding="utf-8",
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 1 and "规则7" in out and "s01" in out
+
+
+def test_rule7_credit_scene_stem_passes(tmp_path):
+    """具名场景文件（片头角标组件）整文件豁免；同集其他场景仍执法（下一用例）。"""
+    ws = build_workspace(
+        tmp_path,
+        [S("claude-code-explained", COURSE_S)],
+        {},
+        scene_names={COURSE_S["slug"]: ("P0ColdOpen", "P1Ending")},
+        toml=credit_toml(stems='scene_stems = ["P0ColdOpen"]'),
+    )
+    (ep_root(ws, COURSE_S) / "script/narration.md").write_text(
+        CREDIT_NARRATION, encoding="utf-8"
+    )
+    (ep_root(ws, COURSE_S) / "video/src/scenes/P0ColdOpen.tsx").write_text(
+        "export const P0ColdOpen = () => null;\n"
+        "// 片头署源角标：learn.shareai.run/zh/\n",
+        encoding="utf-8",
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 0, out
+
+
+def test_rule7_credit_scene_other_stem_fails(tmp_path):
+    """未登记 stem 的场景文件出现站点标识照常 FAIL。"""
+    ws = build_workspace(
+        tmp_path,
+        [S("claude-code-explained", COURSE_S)],
+        {},
+        scene_names={COURSE_S["slug"]: ("P0ColdOpen", "P1Ending")},
+        toml=credit_toml(stems='scene_stems = ["P0ColdOpen"]'),
+    )
+    (ep_root(ws, COURSE_S) / "script/narration.md").write_text(
+        CREDIT_NARRATION, encoding="utf-8"
+    )
+    (ep_root(ws, COURSE_S) / "video/src/scenes/P1Ending.tsx").write_text(
+        "export const P1Ending = () => null;\n// 信源：learn.shareai\n",
+        encoding="utf-8",
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 1 and "规则7" in out and "learn.shareai" in out
+
+
+def test_rule7_credit_unknown_id_fails(tmp_path):
+    """白名单句 id 在该集口播行中找不到——响亮 FAIL（防 typo 静默空转）。"""
+    ws = build_workspace(
+        tmp_path,
+        [S("claude-code-explained", COURSE_S)],
+        {},
+        toml=credit_toml(ids='narration_ids = ["p0-99"]'),
+    )
+    (ep_root(ws, COURSE_S) / "script/narration.md").write_text(
+        CREDIT_NARRATION, encoding="utf-8"
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 1 and "规则7" in out and "p0-99" in out and "找不到" in out
+
+
+def test_rule7_credit_unknown_slug_fails(tmp_path):
+    """source_credit 引用 series.json 之外的 slug——响亮 FAIL。"""
+    ws = build_workspace(
+        tmp_path,
+        [S("claude-code-explained", COURSE_S)],
+        {},
+        toml=credit_toml(slug="ep-ghost"),
+    )
+    (ep_root(ws, COURSE_S) / "script/narration.md").write_text(
+        CREDIT_NARRATION, encoding="utf-8"
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 1 and "规则7" in out and "ep-ghost" in out
+
+
+def test_rule7_credit_missing_narration_fails(tmp_path):
+    """已登记署源位但该集 narration.md 未落盘——前置条件缺失，响亮 FAIL。"""
+    ws = build_workspace(
+        tmp_path, [S("claude-code-explained", COURSE_S)], {}, toml=credit_toml()
+    )
+    (ep_root(ws, COURSE_S) / "script/narration.md").unlink()
+    rc, out = run_series_check(ws)
+    assert rc == 1 and "已登记署源位但缺 script/narration.md" in out
+
+
+def test_rule7_credit_unknown_stem_fails_when_storyboard_exists(tmp_path):
+    """stem 无对应 .tsx 且 storyboard 已定稿——响亮 FAIL（与规则 6 触发条件同构）。"""
+    ws = build_workspace(
+        tmp_path,
+        [S("claude-code-explained", COURSE_S)],
+        {},
+        toml=credit_toml(stems='scene_stems = ["P0Ghost"]'),
+    )
+    (ep_root(ws, COURSE_S) / "script/narration.md").write_text(
+        CREDIT_NARRATION, encoding="utf-8"
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 1 and "规则7" in out and "P0Ghost" in out and ".tsx" in out
+
+
+def test_rule7_credit_unknown_stem_tolerated_before_storyboard(tmp_path):
+    """storyboard 未落盘时 scenes/ 留空是合法脚手架期——stem 存在性不校验。"""
+    ws = build_workspace(
+        tmp_path,
+        [S("claude-code-explained", COURSE_S)],
+        {},
+        scene_names={COURSE_S["slug"]: None},
+        toml=credit_toml(
+            ids='narration_ids = ["p0-01"]', stems='scene_stems = ["P0Ghost"]'
+        ),
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 0 and "P0Ghost" not in out
+
+
+@pytest.mark.parametrize(
+    "toml",
+    [
+        # narration_ids 非字符串列表（裸字符串是最顺手的 typo 形态）
+        '[check_series]\n\n[check_series.source_credit."ep-course"]\nnarration_ids = "p0-02"\n',
+        # 列表元素非字符串
+        '[check_series]\n\n[check_series.source_credit."ep-course"]\nnarration_ids = [1]\n',
+        # source_credit 本体非表
+        '[check_series]\nsource_credit = ["ep-course"]\n',
+        # 条目值非表（slug 键直接取字符串值）
+        '[check_series]\n\n[check_series.source_credit]\nep-course = "x"\n',
+    ],
+)
+def test_rule7_credit_bad_shape_fails(tmp_path, toml):
+    """配置形态错（非字符串列表 / 非表）→ FAIL，不静默忽略——豁免是删执法
+    的操作，坏形态静默等于门变松而无人知晓。"""
+    ws = build_workspace(
+        tmp_path, [S("claude-code-explained", COURSE_S)], {}, toml=toml
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 1 and "规则7" in out and "source_credit" in out
+
+
+def test_rule7_credit_empty_table_behaves_as_absent(tmp_path):
+    """`[check_series.source_credit]` 显式空表 = 未声明任何署源位——全量执法，
+    与无配置的现状一致（既有规则 7 用例整体回归「完全无键」形态，此处钉空表）。"""
+    ws = build_workspace(
+        tmp_path,
+        [S("claude-code-explained", COURSE_S)],
+        {},
+        toml='[check_series]\ncourse_series_ids = ["claude-code-explained"]\n\n[check_series.source_credit]\n',
+    )
+    (ep_root(ws, COURSE_S) / "script/narration.md").write_text(
+        "## P0\n\n- [p0-02] 课程作者拆解过源码。\n", encoding="utf-8"
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 1 and "规则7" in out and "课程" in out
 
 
 # ── 规则 8 · 下期卡与 series.json 同步（2026-08-23 评审修复引入）──────────────
@@ -759,7 +1283,7 @@ def test_rules_7_8_inactive_without_workspace_config(tmp_path):
     assert rc == 0 and "规则7" not in out and "规则8" not in out
 
 
-# ── en 译稿：规则 1 英文顺序词 + 规则 7 受检面（RSI-004）──────────────────────
+# ── en 译稿：规则 1 英文顺序词 + 规则 7 受检面（I-004）──────────────────────
 
 
 def test_rule1_en_ordinal_word_fails(tmp_path):
@@ -819,7 +1343,7 @@ def test_rule7_en_narration_in_audience_globs(tmp_path):
     assert rc == 1 and "规则7" in out and "s01" in out and "narration.en.md" in out
 
 
-# ── 组件口播字面量容器（RSI-050）──────────────────────────────────────────────
+# ── 组件口播字面量容器（I-050）──────────────────────────────────────────────
 #: 系列片头等组件的口播是独立音轨资产、设计上不入 narration.md——规则 1 若只扫
 #: narration.md，组件 NARRATION/SUBS 字面量即执法盲区（上游 ISSUE-208：「本系列」
 #: 在 series-intro.tsx NARRATION 漏网，人工核对才发现、重配音收口）。判据与
@@ -928,7 +1452,7 @@ def test_rule1_component_own_title_passes(tmp_path):
 
 
 # ── 组件口播容器加固（PR #42 评审 15 条）──────────────────────────────────────
-#: 容器正则的边界形态：评审用内存变异实证，下列每条都能让 RSI-050 首版 7 例仍全绿。
+#: 容器正则的边界形态：评审用内存变异实证，下列每条都能让 I-050 首版 7 例仍全绿。
 #: 分「修复型」（首版红）与「钉住型」（首版也绿，防加固后又被改坏——变异杀手）两类。
 SCENE_TSX = "episodes/ep-a/video/src/scenes/P0Hook.tsx"
 EP_X_TITLE_SUBS = "const SUBS = ['我们接着《丙集标题》讲'] as const;\n"
@@ -1064,7 +1588,7 @@ def test_rule1_component_title_split_across_literals_fails(tmp_path):
 def test_rule1_component_container_boundary_exempts_rest_of_file(tmp_path):
     """钉住型：同一 series-intro.tsx 内，干净容器之后的视觉层 `ep: '第一集'`
     进度卡必须放行——这才是真实 series-intro.tsx 的形态。把扫描改成贪婪匹配
-    或扫到文件尾，本例立刻变红（RSI-050 首版的 P0Hook 用例里根本没有容器，
+    或扫到文件尾，本例立刻变红（I-050 首版的 P0Hook 用例里根本没有容器，
     只证明了「无容器文件不扫」，没证明「同文件容器之外豁免」）。"""
     ws = build_workspace(
         tmp_path,
@@ -1106,3 +1630,118 @@ def test_rule1_component_cross_series_title_fails(tmp_path):
     )
     rc, out = run_series_check(ws)
     assert rc == 1 and "规则1" in out and "丙集标题" in out and "他集标题" in out
+
+
+# ── 一级系列子文件夹布局（I-081）──────────────────────────────────────────────
+#: episodes/<组>/<集目录>（series.json 以 path 字段登记）。判据：嵌套集与平面
+#: 集同权执法（规则 7 受检 / 组件容器受检 / 孤儿点名），组目录自身不当孤儿
+#: 点名。旧单层 glob 与 parts[1] 归因对嵌套集零扫描——静默假绿比 FAIL 更危险。
+NESTED_EP = {
+    "episode": 2,
+    "slug": "ep-n1",
+    "path": "episodes/demo-group/ep-n1",
+    "title": "丁集标题",
+    "accents": ["#4A9EFF"],
+    "paper": {},
+}
+NESTED_INTRO_TSX = "episodes/demo-group/ep-n1/video/src/components/series-intro.tsx"
+#: 嵌套用例的课程系 toml（系列 id 与 S("t", …) 对齐）；「站点」词的执法需要它，
+#: 强标识（课程/章号）则不随配置。
+NESTED_COURSE_TOML = '[check_series]\ncourse_series_ids = ["t"]\n'
+
+
+def nested_credit_toml(slug: str = "ep-n1") -> str:
+    """嵌套集署源豁免 toml——归因验证需豁免与课程系两键齐走。"""
+    return (
+        "[check_series]\n"
+        'course_series_ids = ["t"]\n'
+        "\n"
+        f'[check_series.source_credit."{slug}"]\n'
+        'narration_ids = ["p0-01"]\n'
+        "scene_stems = []\n"
+    )
+
+
+def test_nested_layout_clean_passes(tmp_path):
+    """嵌套集干净工作区整体全绿——布局支持本身不制造任何假报（含组目录）。"""
+    ws = build_workspace(tmp_path, [S("t", EP1, NESTED_EP)], {})
+    rc, out = run_series_check(ws)
+    assert rc == 0, out
+    assert "未登记到 series.json" not in out  # 组目录不是孤儿
+
+
+def test_rule7_nested_episode_marker_fails(tmp_path):
+    """防盲区回归核心断言：嵌套集 narration 的站点标识照常被抓。「站点」词
+    同时钉住 is_course 归因——组内集须随其所属系列吃到课程系执法，而不是按
+    组名（旧 parts[1] 口径）判空放行。"""
+    ws = build_workspace(
+        tmp_path, [S("t", EP1, NESTED_EP)], {}, toml=NESTED_COURSE_TOML
+    )
+    (ep_root(ws, NESTED_EP) / "script/narration.md").write_text(
+        "## P0\n\n- [p0-02] 课程作者拆解过源码，他说……\n"
+        "- [p0-03] 配套站点上还有一张图。\n",
+        encoding="utf-8",
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 1 and out.count("规则7") == 2
+    assert "demo-group/ep-n1/script/narration.md" in out
+    assert "「课程」" in out and "「站点」" in out
+
+
+def test_rule7_nested_credit_exempt_passes(tmp_path):
+    """嵌套集署源豁免生效 = 归因正确：登记句按 slug 命中豁免白名单。归因若取
+    组名（旧 parts[1] 口径），credit.get(组名) 落空、登记句照常 FAIL。"""
+    ws = build_workspace(
+        tmp_path, [S("t", EP1, NESTED_EP)], {}, toml=nested_credit_toml()
+    )
+    (ep_root(ws, NESTED_EP) / "script/narration.md").write_text(
+        "## P0\n\n- [p0-01] 本片改编自开源课程 Learn Claude Code。\n",
+        encoding="utf-8",
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 0, out
+
+
+def test_nested_orphan_with_narration_fails(tmp_path):
+    """组目录下的未登记集（narration.md 已落盘）必须 FAIL 点名——旧口径对组内
+    一级不可见；组目录自身不进消息（布局容器不是工程）。"""
+    ws = build_workspace(tmp_path, [S("t", EP1, NESTED_EP)], {})
+    orphan = ws / "episodes" / "demo-group" / "orphan-n-video"
+    (orphan / "script").mkdir(parents=True)
+    (orphan / "script" / "narration.md").write_text(
+        "## P0\n\n- [p0-01] 独立成片。\n", encoding="utf-8"
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 1 and "规则4" in out and "orphan-n-video" in out
+    assert "已有 narration.md" in out
+    assert "demo-group 未登记" not in out
+
+
+def test_rule1_nested_component_container_fails(tmp_path):
+    """嵌套集的组件口播容器（SPOKEN_CONTAINER_GLOBS 第二档）照常受检——旧
+    单层 glob 对 episodes/<组>/ 内的 NARRATION/SUBS 零扫描。"""
+    ws = build_workspace(
+        tmp_path,
+        [S("t", EP1, NESTED_EP)],
+        {NESTED_INTRO_TSX: "const NARRATION = '本系列视频讲一个循环。';\n"},
+    )
+    rc, out = run_series_check(ws)
+    assert rc == 1 and "规则1" in out and "本系列" in out
+    assert "demo-group/ep-n1" in out
+
+
+# ---------------- 句行文法单一事实源（I-118）----------------
+
+
+def test_spoken_line_grammar_literal_only_in_build_narration():
+    """句行文法只保留一份：`scripts/*.py` 里句行文法字面量只许出现在
+    build_narration.py（LINE_RE）。check_series 的 SPOKEN_LINE_RE 借它的 pattern
+    再加 re.M——两份正则各自演化时，规则 1 的口播扫描、规则 7 的署源回溯会和
+    build 的读法分叉。"""
+    literal = "(?P<id>[a-z0-9-]+)"
+    hits = sorted(
+        p.name
+        for p in SCRIPTS_DIR.glob("*.py")
+        if literal in p.read_text(encoding="utf-8")
+    )
+    assert hits == ["build_narration.py"], hits

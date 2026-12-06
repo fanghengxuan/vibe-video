@@ -12,6 +12,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "check_archify_coverage.py"
 
 from check_archify_coverage import extract_cues  # noqa: E402 - 直调观测 fit（CLI 门输出不含）
@@ -299,7 +301,7 @@ def test_cue_count_assertion(tmp_path):
     assert "只识别出" in out
 
 
-# ---------------- cue 形态对 prettier 默认格式化的容忍（RSI-037） ----------------
+# ---------------- cue 形态对 prettier 默认格式化的容忍（I-037） ----------------
 
 SCENE_P0_PRETTIER = """export const P0X = () => (
   <ArchifyRecap
@@ -320,7 +322,7 @@ SCENE_P0_PRETTIER = """export const P0X = () => (
 
 
 def test_prettier_multiline_cue_objects_parse(tmp_path):
-    """RSI-037 回归：prettier 默认格式化（`{` 后换行缩进/加空格、逐键换行）不再
+    """I-037 回归：prettier 默认格式化（`{` 后换行缩进/加空格、逐键换行）不再
     把合法 cue 打成「声明 N 只识别 M」——多行与 `{ ` 空格两形态均可解析，锚定
     统计与单行基线逐数一致。"""
     root = build(tmp_path, scenes={"P0X.tsx": SCENE_P0_PRETTIER, "P1X.tsx": SCENE_P1})
@@ -354,7 +356,7 @@ def test_prettier_form_count_assertion_still_fires(tmp_path):
 
 
 def test_prettier_double_quote_cues_parse(tmp_path):
-    """RSI-037 回归补：prettier 出厂默认 singleQuote=false 会把字符串翻双引号
+    """I-037 回归补：prettier 出厂默认 singleQuote=false 会把字符串翻双引号
     ——只容多行不容引号时「容 prettier 默认格式化」只修一半（双引号形态整块
     零识别、报错却指向 at/dur 写法，易误诊）。双引号多行形态可解析且锚定
     统计与单引号基线逐数一致。"""
@@ -374,7 +376,7 @@ def test_prettier_double_quote_cues_parse(tmp_path):
 
 
 def test_prettier_double_quote_fit_extracted(tmp_path):
-    """RSI-037 回归补二：引号放宽曾漏同循环第 4 处单引号正则（fit）——
+    """I-037 回归补二：引号放宽曾漏同循环第 4 处单引号正则（fit）——
     `fit: "stretch"` 此前静默解析为 None，下游 check_archify 的 explicit_stretch
     集合漏收、「显式 stretch 越界」FAIL 不再触发（该门防的正是渲染期抛错）。
     直调单一提取器 extract_cues 观测 fit 字段（CLI 门输出不含 fit）。"""
@@ -387,7 +389,7 @@ def test_prettier_double_quote_fit_extracted(tmp_path):
         ),
         encoding="utf-8",
     )
-    fits = {cid: fit for _f, _slug, cid, _sid, fit in extract_cues(scenes)}
+    fits = {cid: fit for _f, _slug, cid, _sid, fit, _segs in extract_cues(scenes)}
     assert fits == {"ch1": "stretch", "ch2": None}  # 未写 fit 的 cue 仍 None
 
 
@@ -611,7 +613,7 @@ def test_multi_sentence_duration_form_fails(tmp_path):
 
 
 def test_sum_form_duration_is_recognized(tmp_path):
-    """求和形态 dur('a') + dur('b') = 合规扩窗拼写（FAIL 文案给的改法，RSI-023）：
+    """求和形态 dur('a') + dur('b') = 合规扩窗拼写（FAIL 文案给的改法，I-023）：
     正则命中首段并与 at 锚对账，cue 正常计数、门放行。"""
     scene = SCENE_P1.replace(
         "at: at('p1-01a') - bA.from, durationInFrames: dur('p1-01a')",
@@ -679,3 +681,188 @@ def test_zero_lead_sec_warns_per_diagram(tmp_path):
     put("legacy", [0])  # 遗迹全 0 但无 cue 引用 → 不点名
     rc2, out2 = run_coverage_gate(root)
     assert "lead_sec == 0" not in out2, out2
+
+
+# ---------------- 零断言分支特征化（C9 拆分前置护栏：钉现有行为，含怪癖） ----------------
+
+
+def test_used_chapter_ratio_floor_fails(tmp_path):
+    """被引用章比下限：场景只引用 ch1/ch2（2/3）< 90% → FAIL（P1 零锚同报，rc 1）。"""
+    root = build(
+        tmp_path,
+        scenes={"P0X.tsx": SCENE_P0},
+        toml=TOML_OK + "\n[archify]\nmin_chapter_ratio = 0.9\n",
+    )
+    rc, out = run_coverage_gate(root)
+    assert rc == 1
+    assert "FAIL 被引用章 2/3（67%）< 下限 90%" in out, out
+
+
+def test_anchor_outside_declared_beat_range_warns(tmp_path):
+    """声明镜的锚句落在镜句区间之外 → WARN（错位或分镜滞后；并发的零锚 FAIL 不在此钉）。"""
+    board = BOARD_OK.replace(
+        "| 1-A | p1-01..03 | y ·**archify inset**：章 `三章` | z |",
+        "| 1-A | p1-01..03 | y ·**archify inset**：章 `三章` | z |\n"
+        "| 1-B | p1-03 | w ·**archify inset**：章 `首章` | v |",
+    )
+    root = build(tmp_path, board=board)
+    rc, out = run_coverage_gate(root)
+    assert rc == 1
+    assert (
+        "WARN 镜 1-B: 声明的 demo#首章 锚在 p0-01，落在镜区间之外——错位或分镜滞后"
+        in out
+    ), out
+
+
+def test_views_double_map_count_fails(tmp_path):
+    """views 双映射条目数 ≠ 章数×2（重复 id 占位去重后条目缩水）→ FAIL 暴露读取面。"""
+    root = build(
+        tmp_path,
+        views_files={
+            "demo.json": [{"id": "ch1", "label": "甲"}, {"id": "ch1", "label": "乙"}]
+        },
+    )
+    rc, out = run_coverage_gate(root)
+    assert rc == 1
+    assert "FAIL views 双映射条目数 3 ≠ 章数×2（2×2）——章对象缺 id/label" in out, out
+
+
+def test_manifest_parse_failure_warns_and_skips_chapter_gate(tmp_path):
+    """manifest.ts 字面量损坏 → WARN 跳过章口径（不 FAIL 不炸），其余门照跑 rc 0。"""
+    root = build(tmp_path, manifest="export const ARCHIFY = {broken as const;\n")
+    rc, out = run_coverage_gate(root)
+    assert rc == 0, out
+    assert (
+        "WARN archify.manifest.ts 解析失败——跳过章口径（录制后重跑 archify_manifest.py）"
+        in out
+    ), out
+    assert ">> FAIL 0 · WARN 1" in out
+
+
+def test_chapter_missing_from_manifest_fails(tmp_path):
+    """cue 引用的章未落到 manifest.ts（录了未生成）→ 点名 FAIL。"""
+    manifest = (
+        'export const ARCHIFY = {"demo": {"chapters": '
+        '[{"id": "ch1"}, {"id": "ch2"}]}} as const;\n'
+    )
+    root = build(tmp_path, manifest=manifest)
+    rc, out = run_coverage_gate(root)
+    assert rc == 1
+    assert (
+        "FAIL demo/ch3: 章不在 archify.manifest.ts（重跑 archify_manifest.py）" in out
+    ), out
+
+
+def test_density_calculation_failure_warns(tmp_path):
+    """timing.json 损坏 → 密度计算失败点名 WARN 跳过（JSONDecodeError ⊂ ValueError）。"""
+    root = build(tmp_path, audio=True)
+    (root / "video" / "src" / "timing.json").write_text("not json", encoding="utf-8")
+    rc, out = run_coverage_gate(root)
+    assert rc == 0, out
+    assert "WARN cue 密度计算失败" in out and "——跳过密度门" in out, out
+
+
+def test_name_token_mismatch_warns(tmp_path):
+    """图名与章 token 解析到不同 slug → WARN（图名-章 token 一致性正控）。"""
+    root = build(
+        tmp_path,
+        views_files={
+            "demo.json": VIEWS_DEMO,
+            "other.json": [{"id": "o1", "label": "流程图"}],
+        },
+        board=BOARD_OK.replace("演示图 章", "流程图 章"),
+    )
+    rc, out = run_coverage_gate(root)
+    assert rc == 0, out
+    assert "WARN 镜 0-A: 图名「流程图」解析为 other，与章 token 的 demo 不符" in out, (
+        out
+    )
+
+
+def test_sidecar_without_views_full_output(tmp_path):
+    """仅 sidecar 无 views：头行 + WARN 两行干净退出（rc 0），输出全文黄金合同。"""
+    root = build(tmp_path, views_files=None, manifest=None, sidecar=True)
+    rc, out = run_coverage_gate(root)
+    assert rc == 0
+    assert out == (
+        ">> archify 覆盖门 · fixture-archify\n"
+        "  WARN 检测到 1 个 archify sidecar 但无 views"
+        "（旧形态 ArchifyClip 直接消费）——跳过 archify 覆盖门\n"
+    ), out
+
+
+# ---------------- cue 段字段与窗长函数（I-119：rate 预演与 K4 退场帧按各段之和取窗） ----------------
+
+
+def test_extract_cues_carries_all_dur_segments(tmp_path):
+    """extract_cues 末位是窗内全部 dur 段句 id：单句窗即锚句自身，求和窗按出现
+    顺序，锚句恒为首段（首段须与 at 锚一致的硬断言不变）。"""
+    scenes = tmp_path / "scenes"
+    scenes.mkdir()
+    for i, expr in enumerate(
+        [
+            "dur('p1-01a')",
+            "dur('p1-01a') + dur('p1-03')",
+            "dur('p1-01a') + dur('p1-03') + dur('p1-01')",
+        ]
+    ):
+        (scenes / f"P{i}X.tsx").write_text(
+            SCENE_P1.replace("dur('p1-01a')", expr), encoding="utf-8"
+        )
+    cues = extract_cues(scenes)
+    assert [c[5] for c in cues] == [
+        ("p1-01a",),
+        ("p1-01a", "p1-03"),
+        ("p1-01a", "p1-03", "p1-01"),
+    ], cues
+    assert [c[3] for c in cues] == ["p1-01a"] * 3, cues
+
+
+def test_extract_cues_multiline_sum_segments(tmp_path):
+    """prettier 把 `+` 与续段折行、字符串翻双引号后，段序与 cue 计数不变。"""
+    scenes = tmp_path / "scenes"
+    scenes.mkdir()
+    (scenes / "P0X.tsx").write_text(
+        SCENE_P0_PRETTIER.replace(
+            "durationInFrames: dur('p0-01'),",
+            'durationInFrames:\n          dur("p0-01") +\n          dur("p0-02"),',
+        ),
+        encoding="utf-8",
+    )
+    cues = extract_cues(scenes)
+    assert len(cues) == 2, cues  # 计数断言不因折行漏读
+    assert cues[0][3] == "p0-01" and cues[0][5] == ("p0-01", "p0-02"), cues
+
+
+@pytest.mark.parametrize(
+    "expr", ["dur('p1-01a') - 8", "dur('p1-01a') - dur('p1-03')", "dur('p1-01a') * 2"]
+)
+def test_non_sum_arithmetic_keeps_first_segment_semantics(tmp_path, expr):
+    """应绿对照：带常数减法、段间减法、乘法的写法没有 ` + dur` 续段，锚句与窗长
+    仍按首段计（与修前同口径），覆盖门照常通过。基线是五元组（无段字段），段
+    断言只在带段字段的实现上做——两臂都绿才是对照。"""
+    scene = SCENE_P1.replace("dur('p1-01a')", expr)
+    scenes = tmp_path / "scenes"
+    scenes.mkdir()
+    (scenes / "P1X.tsx").write_text(scene, encoding="utf-8")
+    (c,) = extract_cues(scenes)
+    assert c[3] == "p1-01a", c
+    if len(c) > 5:
+        assert c[5] == ("p1-01a",), c
+    root = build(tmp_path / "gate", scenes={"P0X.tsx": SCENE_P0, "P1X.tsx": scene})
+    rc, out = run_coverage_gate(root)
+    assert rc == 0, out
+
+
+def test_cue_window_frames_sums_segments_and_names_missing():
+    """窗长函数：各段句窗之和；任一段不在表里返回 None（不回落首段、不求部分和）。
+
+    函数体内 import：基线没有这个函数，顶层 import 会让整份用例在基线上收集期
+    即报错，两臂对照读数失真。
+    """
+    import check_archify_coverage as cov
+
+    dur = {"a": 103, "b": 98}
+    assert cov.cue_window_frames(("a",), dur) == 103
+    assert cov.cue_window_frames(("a", "b"), dur) == 201
+    assert cov.cue_window_frames(("a", "b", "c"), dur) is None

@@ -6,7 +6,12 @@ import json
 import sys
 from pathlib import Path
 
-from tts import check_voice_marker, server_launch_hint, write_voice_marker  # noqa: E402
+from tts import (
+    SERVER_SCRIPT,  # noqa: E402
+    check_voice_marker,
+    server_launch_hint,
+    write_voice_marker,
+)  # noqa: E402
 
 from helpers import timing_constants
 
@@ -60,11 +65,11 @@ def test_voice_marker_absent_passes(tmp_path):
 def test_server_launch_hint_has_no_placeholder():
     hint = server_launch_hint()
     assert "<仓库路径>" not in hint
-    assert "tts_server.py" in hint and "index-tts" in hint
+    assert f"python {SERVER_SCRIPT}" in hint and "index-tts" in hint
     assert "checkpoints" in hint
 
 
-# ── RSI-040 人为触发原则主闸 ─────────────────────────────────────────
+# ── I-040 人为触发原则主闸 ─────────────────────────────────────────
 
 
 def test_indextts_synthesis_requires_final_voice(tmp_path):
@@ -189,7 +194,7 @@ def test_preexisting_indextts_marker_still_blocks_without_flag(tmp_path):
 
 
 def test_wrong_signature_marker_cannot_preempt_gate(tmp_path):
-    """顺序性不变量（RSI-040）：授权闸先于 .engine 签名比对——签名**不符** + 无 flag
+    """顺序性不变量（I-040）：授权闸先于 .engine 签名比对——签名**不符** + 无 flag
     时，报错必须是授权错而非「音色签名」错（若未来有人把闸挪到比对之后，本测试
     会先炸出签名消息而红）。"""
     import subprocess

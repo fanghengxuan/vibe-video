@@ -13,7 +13,7 @@
 
 ## 骨架复制适配策略
 
-**复制源头有名字**：[assets/video-skeleton/](../assets/video-skeleton/)。新集用它实例化（`uv run --no-project $T/scripts/scaffold.py <slug>-video --title "…"`），**不要**再 `cp -r` 任一既有集——「任一」意味着 4 个同权真理声明者。冻结档位（frozen / overridable / regioned / structured / seeded）、分组语义与漂移登记格式的**机器可读单一事实源**是 [skeleton.toml](../assets/video-skeleton/skeleton.toml)；已登记的合法偏离随内容落在工作区 `$W/vibe-video.toml` 的 `[skeleton]`。判据由 `verify_skeleton.py` 执行：
+**复制源头有名字**：[assets/video-skeleton/](../assets/video-skeleton/)。新集用它实例化（`uv run --no-project $T/scripts/scaffold.py <slug> --title "…"`），**不要**再 `cp -r` 任一既有集——「任一」意味着 4 个同权真理声明者。冻结档位（frozen / overridable / regioned / structured / seeded）、分组语义与漂移登记格式的**机器可读单一事实源**是 [skeleton.toml](../assets/video-skeleton/skeleton.toml)；已登记的合法偏离随内容落在工作区 `$W/vibe-video.toml` 的 `[skeleton]`。判据由 `verify_skeleton.py` 执行：
 
 ```bash
 uv run --no-project $T/scripts/verify_skeleton.py          # 漂移报告
@@ -22,8 +22,8 @@ uv run --no-project $T/scripts/verify_skeleton.py --strict  # 有未登记漂移
 
 要点（详见 skeleton.toml 内注）：
 
-- **A 档 · frozen 逐字节保留**（清单见 skeleton.toml，含 `src/timing.ts` 的 computeTimeline + beatWindow + SCENE_FADE_FRAMES、`@remotion/media` 的 NarrationAudio、fitText 的 Subtitle、顶部分段章节进度条的 ChapterProgress（标题数据面 `src/chapters.json` 由 build 派生，见下「顶部章节进度条」）、幕间呼吸淡入淡出的 SceneFade、cards、`src/motion/` 运动层（见下节）、三份薄包装与全部工程配置）。改任何一处 = 改模板 + 改各集，`--strict` 会盯住。
-- **B 档 · overridable**：`src/timing.json`（时序常数 SSOT——timing.ts 与 Python 侧共读同一文件，**改常量只改此处**）。覆写许可存在但四集从未行使过。
+- **A 档 · frozen 逐字节保留**（权威清单与逐件职责说明见 skeleton.toml `[classes]` 内注——覆盖核心 TS、组件、`src/motion/` 运动层（见下节）、三份薄包装与全部工程配置）。改任何一处 = 改模板 + 改各集，`--strict` 会盯住。
+- **B 档 · overridable**：`src/timing.json`（时序常数 SSOT——timing.ts 与 Python 侧共读同一文件，**改常量只改此处**）。
 - **regioned**：`src/Main.tsx` 区外冻结（每集内容只有场景 import 与 SCENE_COMPONENTS 注册表）；**structured**：`package.json` 门住依赖零漂移、忽略 name/description。
 - **每集改写**：`src/design/theme.ts`（本集色板）、`src/scenes/*`（全部重写；骨架样例见模板里的 scenes-EXAMPLE.tsx.txt）。
 
@@ -122,6 +122,8 @@ md5 门执法——判据与「不读 theme token」约束见 tests/test_skeleto
 
 Motion Blur 只在场景明确 opt-in 时启用；本规格不新增依赖、不实现新的 blur backend，也不改变默认 `30fps` 或时间 SSOT。它只能作用于被明确隔离的运动视觉层，字幕、字幕背景、角标、关键文字和其他需清晰阅读的层必须保持 crisp，并在合成后置于 blur 层之上。禁止对整帧做 temporal mix（`tmix`）或把字幕一起模糊；Motion Blur 也不能替代 Morph Continuity 的建模与人工 QA。
 
+**启用时机建议**（180° 快门经验法则，onetake 硬规则实证 @I-068）：被隔离运动层的单帧位移超过约 `80px`（1080p 口径）时才值得 opt-in；慢速位移与静态层开了只会损失锐度。
+
 ## 3D 点缀（`@remotion/three`，2026-09 EP1 落地）
 
 **定位**（调研 §5.4 判 P2「轻量 3D 点缀」）：仅当平面表达不出「体积 / 内外 / 咬合」时才上。
@@ -145,8 +147,9 @@ Motion Blur 只在场景明确 opt-in 时启用；本规格不新增依赖、不
 ### 读色契约（改 3D 必查）
 
 - 概念色只走**棱线**，大面积面色永远是深底族（`panel` 及其派生）。
-- 面色常量**放模块内，绝不进 `theme.ts`**——`--check-theme` 会遍历 theme 全部色 token 按
-  「概念色 on bg ≥ 4.5:1」判，深色面板色会被当概念色查而直接 FAIL。
+- 面色常量**放模块内，绝不进 `theme.ts`**——`--check-theme` 只对未豁免的色 token 按
+  「概念色 on bg ≥ 4.5:1」判（容器/描边与表面绑定色豁免，清单以 qa_frames.py
+  `check_theme` 为准），深色面板色会被当概念色查而直接 FAIL。
 - 新面色须人工算两项（`--check-theme` **不检查**「文字 on 面色」，这是工具盲区）：
   `text` 对面色 ≥ 12:1、`dim` 对面色 ≥ 4.5:1。
 - **面要被看见，必须与 bg 拉开**：EP1 首版四层壳全取 0.10–0.14 灰度（与 bg `#0E1116` 几乎
@@ -218,18 +221,19 @@ export const P2FiveObjects: React.FC<{scene: SceneRange}> = ({scene}) => {
 
 - 一幕一文件 `P<n><Name>.tsx`；一「镜」一内部子组件；
 - `Sequence name` 与 storyboard 镜号一一对应（QA 时可对照）；
-- beat 内动画优先走 `src/motion/` 运动模型（见上节铁律）；裸 `interpolate`/`spring` 是逃生舱而非默认。一律帧驱动，禁 `Date.now()`/随机数——渲染必须确定。
-- **过程具象化四大定式动效落地（RSI-032）**：对照 [06](./06-storyboard.md)「画面感与过程具象化四定式」——
+- beat 内动画优先走 `src/motion/` 运动模型（见上节铁律）；裸 `interpolate`/`spring` 是逃生舱而非默认。一律帧驱动，禁 `Date.now()`/随机数，禁 CSS `transition`/`animation`（Remotion 官方 skill 同款禁令，I-068 对读引入；不受帧时钟驱动、渲染不正确，Studio 生成物与外部代码最易携带，复制适配时先摘除）——渲染必须确定。
+- **过程具象化四大定式动效落地（I-032）**：对照 [06](./06-storyboard.md)「画面感与过程具象化四定式」——
   1. **全景坐标先行**：幕首镜或换焦点时以全景架构/因果图底图 + 高亮视框（Map-First Anchor），让观众瞬时建立宏观坐标；
   2. **机制必演单步流转**：核心机制通过 `rel(beat, '句id')` + `useTravel`/`useFlowDash` 驱动具象数据流经组件、逐拍改写状态标签（Animated State Trace），严禁静止文字卡片；
   3. **反例必演消融对比**：破坏性实验采用左/右或前/后同屏消融，警示红 `#FF5C5C` 演崩溃链路与退化数据 ↔ 确认绿 `#7ED321` 演机制在位拦截（Counterfactual Ablation Contrast）；
   4. **数字必带基线标尺**：实证对比通过 `useCount` 驱动动态计数，标尺底部恒常驻基线值与基准标签（Baseline-Anchored Counter）。
-- **开篇首镜视听合力（RSI-039）**：对照 [06](./06-storyboard.md)「开篇首镜视听合力定式」——0-A 首镜第一秒以高反差核心意象或动态冲击入场（入场动画 / `useCount` 冲击计数 / 核心意象放大定格），与口播「这是 XXX ……」同步发力，严禁静止文字卡；P0 首镜与全景坐标冲突时以本定式优先（坐标后移一镜或动态高亮融入）。
-- **导演级动画三则（RSI-048，判据与原理见 [导演手艺](./DIRECTING-CRAFT.md)）**：
+- **开篇首镜视听合力（I-039）**：对照 [06](./06-storyboard.md)「开篇首镜视听合力定式」——0-A 首镜第一秒以高反差核心意象或动态冲击入场（入场动画 / `useCount` 冲击计数 / 核心意象放大定格），与口播「这是 XXX ……」同步发力，严禁静止文字卡；P0 首镜与全景坐标冲突时以本定式优先（坐标后移一镜或动态高亮融入）。
+- **导演级动画三则（I-048，判据与原理见 [导演手艺](./DIRECTING-CRAFT.md)）**：
   1. **AAS（Anticipation-Action-Settle）**：关键揭示用「主作用前 ≤3 帧小反相位移（`useEnter` 组合）+ 主作用 + `SPRING.settle` 收束」表达预备与落定，**零新 hook**；settle 窗（0.2–0.3s）内禁叠第二个动画；
-  2. **Eye-Trace**：镜切换前后焦点位移 ≤1/3 屏宽，超限须引导动画（`@travel` 接力、连线延伸）——相邻镜焦点衔接与新元素入场落点对齐句内关键词（Land on the Word，词级落点细化）；
+  2. **Eye-Trace**：镜切换前后焦点位移 ≤1/3 屏宽，超限须引导动画（`@travel` 接力、连线延伸）——相邻镜焦点衔接与新元素入场落点对齐句内关键词（Land on the Word，词级落点细化；句首与句长从哪里取见[导演手艺 §5.1](./DIRECTING-CRAFT.md)「定锚取值」）；
   3. **数据本体红线**：柱高/点位/数值标注等数据语义元素**永不吃过冲弹簧**（钳 seat=1，3D「弹簧过冲要钳行程」实践泛化）——squash/夸张只作用于概念隐喻层。
 - **运镜实现约定**：pullOut = `usePushIn(at, {scale: -0.06})`（scale 为增量：1.0→0.94）组合、pan/tracking = 容器 transform + `useProgress`（bespoke 逃生舱合法形态，Easing.inOut 禁匀速）、静态图兜底 Ken Burns = 长周期 `usePushIn`（8–15s 内 1.0→1.08）；完整映射表与动机律见 [导演手艺 §1.2](./DIRECTING-CRAFT.md)。**frozen 化触发条件**：≥2 集真实使用 pullOut/pan 且评审出现「组合约定失真」事故 ⇒ 另立 RSI 评估（届时词表迁 hooks 派生）。
+- **词级落点核对（I-143）**：场景 r 值落定后，关键词实测时点按 whisper 词级时间戳核对（工具与口径见[导演手艺 §5.1](./DIRECTING-CRAFT.md)「词级落点核对」，`scripts/landing_anchor_check.py`）；换 take、改稿重配音或音频被后处理之后必须重跑。
 
 ## 双语 i18n（场景文案，双语集）
 
@@ -240,7 +244,7 @@ export const P2FiveObjects: React.FC<{scene: SceneRange}> = ({scene}) => {
 - **章节条标题自动双语**：chapters.json 条目的 `i18n.en` 由 build 从 `narration.en.md` 幕标题派生（声明见 references/03「英文译稿」）；series.json 集条目可选 `i18n: {"en": …}` 会以 `titleI18n`/`nextI18n` 透传进 series-layers.json，P6 身份卡/下期卡按需消费。
 - **archify 录制件保持 zh**：英文版 = 英文配音 + 中文图示（录制件文字已焙进画面；`archify/en/` 重录机制属后续演进，先在 planning.md 声明该取舍）。
 - **英文字幕两行回落（frozen Subtitle.tsx）**：en 单行 fitText < 30px 时回落两行 30px（`textWrap: balance`）；盒几何 `marginBottom 35 + padding 24 + 2×30×1.3 = 137 ≤ 137.4`（zh 单行满字号包络）——**守恒设计**：字幕带侵入检测（qa `SUBTITLE_BOX_H_PX=132`）两语言共用同一判据，无需豁免。
-- **字幕单行契约**：zh 路径必须 `whiteSpace: 'nowrap'`，不得用 CSS 自动换行解决过长文案；当单句超出或逼近单行内容门上限（全角当量 ≤50，RSI-024，`check_script` 执法）时，先在 narration/storyboard 层按语义边界拆成连续字幕窗口，再由窗口间淡入淡出完成前后切换。不得靠继续缩小字号、压缩字距或让文字溢出画布换取单行。`fitText` 只负责渲染层适配，不能替代内容长度门。en 仍遵守上一条 frozen 两行回落规则。
+- **字幕单行契约**：zh 路径必须 `whiteSpace: 'nowrap'`，不得用 CSS 自动换行解决过长文案；当单句超出或逼近单行内容门上限（全角当量 ≤50，I-024，`check_script` 执法）时，先在 narration/storyboard 层按语义边界拆成连续字幕窗口，再由窗口间淡入淡出完成前后切换。不得靠继续缩小字号、压缩字距或让文字溢出画布换取单行。`fitText` 只负责渲染层适配，不能替代内容长度门。en 仍遵守上一条 frozen 两行回落规则。
 
 ## 顶部章节进度条（frozen chrome · ChapterProgress）
 
@@ -270,7 +274,7 @@ export const P2FiveObjects: React.FC<{scene: SceneRange}> = ({scene}) => {
 4. 若覆写底座语义色（如 ok 与主色合一），在 theme.ts 注释 + planning.md + README 三处记录。
 5. 时间/顺序等非色彩维度用**位置、线型、亮度**编码，不用色相。
 6. **色相距离人工核验**（撞值门之外的一半）：机器只拦精确同值，近色相不拦（判据松紧权衡见 check_series 规则 4 docstring——蓝青相邻共存是接受态，假报一多门被关掉）；故新选色须对着 INFO 行人工核色相距离（角度取统一色相模型，如 Python colorsys `rgb_to_hls` 的 h×360），肉眼同族即换槽（实测教训 2026-09：初选玫红 #E85D75=350° 与既有玫红 #FF6F91=346° 仅差 4°，撞值门全绿但视觉同色相，最终换品红 #D65DB1=318° 空槽）。**未登记进 series.json `accents` 的色不进 INFO 清单**（如材料色数组 token `sourceFlows`）——这类色在 theme.ts 注释里自证「与全系列已用色的色相距离」，必要时临时并进 accents 比对后再移出。
-7. **theme token 只许常量引用、不许带引号**：批量替换裸 hex 时保留引号会产出 `'theme.bgDeep'` 死字符串——非法 CSS 色值被浏览器静默丢弃（背景透明），tsc 放行（style 值类型是 string）、色值探针也失明（ep1 实锤 12 处、8 轮门全绿）。`check_script.py` 的 theme 死字符串门（RSI-043，FAIL，缺省执法）逐行扫描 scenes/ 与 components/ 的 TSX：引号内整串恰为 `theme.<标识符>` 即拦（注释行与 `theme.ts` 文件名上屏豁免，`quoted-theme-ok: <理由>` 可降级留痕）。
+7. **theme token 只许常量引用、不许带引号**：批量替换裸 hex 时保留引号会产出 `'theme.bgDeep'` 死字符串——非法 CSS 色值被浏览器静默丢弃（背景透明），tsc 放行（style 值类型是 string）、色值探针也失明（ep1 实锤 12 处、8 轮门全绿）。`check_script.py` 的 theme 死字符串门（I-043，FAIL，缺省执法）逐行扫描 scenes/ 与 components/ 的 TSX：引号内整串恰为 `theme.<标识符>` 即拦（注释行与 `theme.ts` 文件名上屏豁免，`quoted-theme-ok: <理由>` 可降级留痕）。
 
 ## 渲染缺陷自检清单（历史教训公共化）
 
@@ -393,4 +397,4 @@ QA 验收：逐幕抽帧目检色契约遵守、beat 窗口不越界、角标不
 
 行固定四条：①官方文档 `code.claude.com` + 取数日期；②Anthropic Engineering 博客；
 ③第三方源码分析（不点名，「片中已逐处标注」）；④「画面数字均为实测口径」。
-课程站点与仓库链接**不进观众层**（仓内 `sources.toml` 保留全指纹——两层口径见 check_series.py 规则 7）。
+课程站点与仓库链接**默认不进观众层**（未登记署源位的系列仍全量匿名；登记了 `[check_series.source_credit]` 署源位的系列，其片头/片尾既定署源位放行。仓内 `sources.toml` 保留全指纹——两层口径见 check_series.py 规则 7）。

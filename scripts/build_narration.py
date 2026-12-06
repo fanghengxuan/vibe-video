@@ -7,7 +7,7 @@ narration.md 是单一事实源；本脚本是纯派生转换，不做任何内�
 派生产物两件：narration.json（逐句）与 video/src/chapters.json（逐幕标题——
 `## Pn 标题` 的标题文字此前被丢弃，现为顶部分段进度条的数据面）。
 
-**双语构建（--lang，RSI-004）**：主语言 zh 解析 narration.md；en 解析
+**双语构建（--lang，I-004）**：主语言 zh 解析 narration.md；en 解析
 narration.en.md（同一套 LINE_RE/SCENE_RE，字段同构）并过**硬对齐门**——句 id
 序列 / 幕归属 / 幕集合与主稿逐一相等（缺句 / 多句 / 乱序 / 换幕分别点名），
 1:1 对齐是复用分镜与场景代码的前提。en 构建成功即写**基线锁**
@@ -28,9 +28,14 @@ narration.langs 后附进条目 i18n 键（en 文件缺失/解析失败降级 WA
            并污染字数口径；
   ttsText  原始带标注文本，**仅当该句含标注时才写入** —— tts.py 优先取它送合成。
 
-另有 beatStart（beat 首句标记，RSI-015）：幕首句与幕内每个空行后的首句落
+另有 beatStart（beat 首句标记，I-015）：幕首句与幕内每个空行后的首句落
 True（`>` 备注行不断 beat），供 check_script --term-density 逐 beat 统计术语
 密度；不参与配音/字幕/时间轴任何派生，旧版 json 缺该键时密度门降级幕级并点名。
+
+未识别的非空行不再静默落空（I-118）：此前写法差一点就整句消失、build 仍退出 0
+（星号项目符号、`]` 后无空格、折行续行……），被丢的句不进配音与字幕。现一律记
+结构错硬失败，文案点名 `文件:行号` 与修法；非 Pn 的 ATX 标题（首行片名、`###`
+小标题）与 `>` 画面备注识别后跳过，且不碰 beat。
 
 未标注的句子不产生 ttsText 字段，取值与历史完全一致 ⇒ 存量缓存摘要不失效。
 标注本身携带原字，故一处书写即可派生两者，不存在两份副本漂移。
@@ -66,6 +71,13 @@ LINE_RE = re.compile(r"^- \[(?P<id>[a-z0-9-]+)\]\s+(?P<text>.+)$")
 #: 经 emit_chapters 落盘 video/src/chapters.json。分隔符类兼容 `## P2 标题` /
 #: `## P2：标题` / `## P2`（空标题）三种写法。
 SCENE_RE = re.compile(r"^## (?P<scene>P\d+)\b[\s:：—\-·]*(?P<title>.*)$")
+#: 近失句行（I-118）：像句行却不合 LINE_RE 的非空行——列表符后接方括号（半角 `[`
+#: 与全角 `【` 都认），或行内出现 `[pN-MM]`、`【pN-MM】` 形态的句 id。只决定报错
+#: 文案的类别，是否报错由白名单兜底。
+NEAR_LINE_RE = re.compile(r"^\s*[-*+]\s*[\[【]|[\[【][A-Za-z]*\d+-[0-9A-Za-z]+[\]】]")
+#: 识别后跳过的标题行：非 Pn 幕标题的 ATX 标题（首行片名 `# 逐字稿：…`、`###`
+#: 小标题）。`#` 后无空格的不是 ATX 标题，照常报错。
+HEADING_RE = re.compile(r"^#{1,6}(?:\s|$)")
 FORMAT_DOC = "references/PIPELINE.md 第二节格式契约"
 
 #: pinyin.vocab 在 index-tts checkout 内（不在 skill）。根目录可经
@@ -93,7 +105,8 @@ def parse_md(
     → (items, scene_titles, 结构错, 标注错, 标注WARN, 带标注句数)。本函数不退出：
     错误分类交还调用方决定语义——构建目标（主稿或译稿本体）硬失败，chapters 的
     i18n 容错收集（collect_scene_i18n）降级 WARN。en 译稿文件的结构规则与 zh
-    完全同构（句 id 幕前缀等），对齐差异归 check_alignment 点名。
+    完全同构（句 id 幕前缀等），对齐差异归 check_alignment 点名。非空行只认幕标题、
+    句行、ATX 标题与 `>` 备注四种，其余记结构错（I-118）。
     """
     scene = ""
     scene_titles: dict[str, str] = {}
@@ -104,9 +117,10 @@ def parse_md(
     mark_warnings: list[str] = []
     marked = 0
     # beat 边界（幕内空行 = 一个 beat，05 规格第四节第 8 条）：落 beatStart=True 派生标记，
-    # 供 check_script --term-density 逐 beat 统计（RSI-015）。`>` 备注行不断 beat——
+    # 供 check_script --term-density 逐 beat 统计（I-015）。`>` 备注行不断 beat——
     # 断行依据是空行（03 格式契约）；标记只增不改既有键，配音/字幕/时间轴零波及。
     beat_break = True  # 幕首句天然开一个 beat
+    last_line_no = -1  # 最近一条句行的行号：判「紧跟句行的无前缀续行」；-1 表示此前没有句行，首行未识别时不落续行类
     for lineno, raw in enumerate(src.read_text(encoding="utf-8").splitlines(), 1):
         if m := SCENE_RE.match(raw):
             scene = m.group("scene")
@@ -118,6 +132,7 @@ def parse_md(
             beat_break = True
             continue
         if m := LINE_RE.match(raw):
+            last_line_no = lineno
             sid, text = m.group("id"), m.group("text").strip()
             if not scene:
                 # 幕名为空时下一条校验会报出「与所在幕  不一致」这种令人困惑的信息，
@@ -153,6 +168,31 @@ def parse_md(
                 item["ttsText"] = text
                 marked += 1
             items.append(item)
+            continue
+        if HEADING_RE.match(raw) or raw.startswith(">"):
+            # 识别后跳过：标题行与 `>` 画面备注不是口播，也不碰 beat_break（断 beat 只认空行）
+            continue
+        # 未识别的非空行不得静默落空（I-118）：一律记结构错，点名行号与修法
+        where = f"{src}:{lineno}"
+        if NEAR_LINE_RE.search(raw):
+            struct_errors.append(
+                f"{where} 像句行却不合文法，不会被读入 —— 句行须形如 "
+                f"`- [pN-MM] 文本`（列 0 起半角 `- `、小写句 id、`]` 后留空格、顶格），"
+                f"见 {FORMAT_DOC}"
+            )
+        elif last_line_no == lineno - 1:
+            # 句行之后的游离行多数是折行续行，也可能是写坏的备注或标题：一并指向行形态
+            struct_errors.append(
+                f"{where} 是紧跟句行的无前缀续行，不会被读入 —— 一句话不许折成两行："
+                f"续行并回上一句或另起一句，见 references/05-prose-refinement.md 第四节第 9 条；"
+                f"可用的行形态见 {FORMAT_DOC}"
+            )
+        else:
+            struct_errors.append(
+                f"{where} 无法识别的非空行，不会被读入 —— 逐字稿只认幕标题、句行、"
+                f"`>` 画面备注与空行（非 Pn 的标题行跳过），句行与备注须顶格，"
+                f"见 {FORMAT_DOC}"
+            )
     return items, scene_titles, struct_errors, mark_errors, mark_warnings, marked
 
 
@@ -165,7 +205,7 @@ def parse_md(
 #       校验「去标点后与 text 全等、发音标注逐个原样」，改字必须回 narration.md 改。
 #   [take] <句id> = N —— take 验收的重掷：该句所在块种子 +N（1–999），只重录这一块；
 #       定稿值留在台本即 canonical（块模式的 §5.4 口径）。
-# 无该文件 ⇒ narration.json 不因台本而变（beatStart 为 RSI-015 无条件派生，见
+# 无该文件 ⇒ narration.json 不因台本而变（beatStart 为 I-015 无条件派生，见
 #       上文 beat 边界——对拍时除该键外逐字节一致）；en 构建不消费台本
 # （story 档 EN 回退逐句）。
 #: 「只许改标点」的比较口径，按标点**串**整体判定（逐字符判定会被 `3……5` 绕过）：
@@ -639,15 +679,24 @@ def emit_series_layers(root: Path) -> None:
     首段（「执行层 · 循环」→「执行层」）。next 为下一集标题（P6 呼吸预告用）。
     集条目与 next 的可选 `i18n: {"en": …}` 透传为 titleI18n / nextI18n（P6 身份
     卡/下期卡按渲染语言取用；无则不加键，zh-only 集字节不变）。
+
+    工作区锚定与本集归属（I-081）：series.json 定位走哨兵搜索而非
+    `root.parent.parent` 数层数（后者把 episodes 单层偶然事实编码进锚点——
+    嵌套集取到 episodes/、series-layers.json 静默不刷新），本集匹配按登记
+    `path` 解析比对而非 `episodes/{root.name}` 字面拼接。无哨兵的独立工程
+    回退旧平铺锚（跳过语义不变）。
     """
-    series_json = root.parent.parent / "series.json"
+    import paths  # noqa: E402 - 函数域窄用：只借 find_upward 哨兵搜索，不触发 WORKSPACE 惰性锚（导入边界见 paths.py 文件头）
+
+    ws = paths.find_upward(root, paths.WORKSPACE_MARKERS)
+    series_json = (ws if ws is not None else root.parent.parent) / "series.json"
     if not series_json.is_file():
         return
     series_list = json.loads(series_json.read_text(encoding="utf-8"))["seriesList"]
     for series in series_list:
         eps = series["episodes"]
         for k, ep in enumerate(eps):
-            if ep["path"] != f"episodes/{root.name}":
+            if (series_json.parent / ep["path"]).resolve() != root:
                 continue
             layers = [
                 {

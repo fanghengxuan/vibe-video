@@ -24,29 +24,39 @@ A/B 对拍（有帧时 advisory；零匹配帧硬失败，供重制/重构回归
     黑帧/早渐黑    帧平均相对亮度 < 0.02 → FAIL（仅末 beat 且分镜末行前 4 列写「渐黑」时豁免）
     字幕区侵入     字幕框**上方**的安全带（y∈[H-160, H-132)）内出现宽度 ≥24px 的亮块
                    → WARN（对应 references/08 渲染缺陷清单第 2 条「角标 bottom ≥ 150」）
-    冻帧           同幕相邻采样帧 16×16 灰度均值哈希 Hamming 距离 0 → WARN
-                   （beat 窗口错位/未覆盖句区间渲染空白）
+    冻帧           同幕相邻采样帧 16×16 灰度均值哈希 Hamming 距离 0 → 像素级复核
+                   （frame_diff，JND=12）两帧仍全同才 WARN（beat 窗口错位/未覆盖
+                   句区间渲染空白）；复核有实差降 INFO——静持幕跨句/仅字幕换字形态
+                   指纹必碰撞而时间在走（烧录字幕推进即证据，I-085）；实差仅落
+                   字幕带（bbox 在底部 SUBTITLE_BAND_PX 带内、装置区零差）= 装置
+                   区冻结而时间仅在字幕层走，beat 错位嫌疑恢复 WARN（I-088——
+                   只收严不放宽：全同仍 WARN、实差涉及装置区仍 INFO）
     字幕缺失       字幕带内无任何像素达文字亮度 → WARN（单句字幕渲染失败）
     纯底色段       画面内容区（顶部安全带 y<56 之下、字幕带之上）无内容像素持续
                    ≥ qa.max_dark_sec 秒（默认 8s，toml 可覆写；末幕豁免防片尾渐黑）
-                   → FAIL——跨帧时序判据（RSI-020）：场景组件整段渲染为空（仅字幕
+                   → FAIL——跨帧时序判据（I-020）：场景组件整段渲染为空（仅字幕
                    无画面）时帧均值被字幕带抬高、相邻帧字幕不同指纹也不同，帧内
                    判据全数放行；须句中点采样形态（--beat-heads 头帧落在淡入瞬态，不查）
 
 主题对比度（--check-theme，零依赖、不需要视频）：
     解析 video/src/design/theme.ts 的 #RRGGBB，按 WCAG 2.x 相对亮度对比
     theme.bg；概念色 < 4.5:1 → FAIL（此前只能肉眼估，见 references/08 清单）。
+    容器/描边与表面绑定色（bg 基准 / panel 系 / *Deep / paper* / terminal*）豁免——
+    门只查「概念色 on bg」可读性，表面槽语义上不落页面 bg（I-073）。
 
-抽帧计划（--stills-plan，零依赖、不需要视频）：
-    TTS 长跑中途的分幕复检排期器（references/09 ★节步骤 2–3 的机械化）：读部分
-    manifest + narration.json + storyboard beats，混合时间轴（timeline.blend）
-    后按每镜中点帧号，逐行打印 `remotion still` 命令——复制即可执行，无需先有
-    draft.mp4（`still` 直接渲帧，首帧打包 ~100s、后续 4–5s/帧）。
+抽帧计划（--stills-plan，不需要视频；有逐句 mp3 时读时长要 mutagen）：
+    TTS 长跑中途的分幕复检排期器（references/09 ★节步骤 1–3 的机械化）：逐句 mp3
+    实测（缺失或读不出时长的句回落 manifest）+ narration.json + storyboard beats，
+    混合时间轴（timeline.blend）后按每镜中点帧号，逐行打印 `remotion still` 命令，
+    无需先有 draft.mp4（`still` 直接渲帧，首帧打包 ~100s、后续 4–5s/帧）。
+    `still` 仍按盘上 manifest 排轴：帧号按盘上音频实测，mp3 缺失的句仍是估计值，
+    以 tts 收尾重写 manifest 之后为准；manifest.json 不在时拒渲。
 
 用法：uv run --no-project [--with pillow --with numpy] $T/scripts/qa_frames.py \
           --project $P [--lang zh|en] <video.mp4> [--scene P2|--last-n 6|句id…] [--check]
      uv run --no-project $T/scripts/qa_frames.py --project $P --check-theme
-     uv run --no-project $T/scripts/qa_frames.py --project $P --stills-plan [--chars-per-sec 5]
+     uv run --no-project --with mutagen $T/scripts/qa_frames.py --project $P \
+          --stills-plan [--chars-per-sec 5]
 输出：抽帧 <工程>/out/frames[.en]/{句id}.png；体检结果打屏，FAIL 使退出码非零。
 """
 
@@ -63,6 +73,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
 import langs  # noqa: E402
+from storyboard import (  # noqa: E402 - 分镜行文法唯一实现；第二解析器即 split-brain
+    parse_storyboard,
+)
 from timeline import blend, compute, js_round, load_constants  # noqa: E402
 
 #: theme.ts 中颜色令牌（'#RRGGBB' 字面量）；bg 单独作为对比基准
@@ -93,18 +106,74 @@ def length_fn_for(lang: str):
 
 
 #: --stills-plan 未显式给 --chars-per-sec 时按语言取注册表起步值（语言相关
-#: 常数住在 langs.LangSpec.stills_rate，消费者内联属 RSI-004 明令禁止的形态）。
+#: 常数住在 langs.LangSpec.stills_rate，消费者内联属 I-004 明令禁止的形态）。
 _DEF_CHARS_PER_SEC = {lang: spec.stills_rate for lang, spec in langs.LANGS.items()}
 
 
-def stills_plan(root: Path, chars_per_sec: float | None, lang: str) -> None:
-    """按分镜每镜中点打印 `remotion still` 命令行（混合部分 manifest 的时间轴）。
+def _mp3_seconds(path: Path) -> float | None:
+    """盘上 mp3 的实测时长（秒）；零字节、非 MP3 这类读不出的文件返回 None。
 
-    复用 check_script 的分镜解析（BEAT_ROW_RE 形态同源）而不是再写一份——两个
-    消费者读同一个 storyboard.md，解析规则分叉即 split-brain。
+    截断的半截文件 mutagen 照常报数（VBR 报全长、CBR 报短），识别不了。mutagen
+    惰性导入：本模块顶层不得有重依赖（check_series / pipeline 顶层 import 本模块），
+    只有盘上确有现稿 mp3 才需要它。缺它时点名退出而不回落 manifest：回落即回到
+    缺陷形态（表头照写「实测」，帧号却按上一版排）。
     """
-    from check_script import parse_storyboard
+    try:
+        import mutagen
+        from mutagen.mp3 import MP3
+    except ModuleNotFoundError:
+        sys.exit(
+            f"{path.name} 在但读不了时长：缺少 mutagen，请以"
+            " uv run --no-project --with mutagen 执行"
+            "（不回落 manifest：长跑中途它是上一版，帧号会按旧时长排）"
+        )
+    try:
+        return MP3(str(path)).info.length
+    except (mutagen.MutagenError, OSError, EOFError):
+        return None
 
+
+def measured_from_mp3(
+    items: list[dict], by_manifest: dict[str, float], root: Path, lang: str
+) -> tuple[dict[str, float], list[tuple[str, str]], bool]:
+    """逐句读盘上 mp3 的实测时长，缺失或读不出的句回落 manifest 同句时长。
+
+    → (measured, from_manifest, mp3_on_disk)：measured 是 `{句 id: 时长}`；回落了
+    manifest 的句以 (句 id, 原因) 记进 from_manifest；manifest 也没有的句不进
+    measured，交给 blend 外推。mp3_on_disk 说现稿是否有 mp3 落盘，读没读得出都算。
+
+    实测口径以盘上音频为准（references/09 ★节步骤 1）：mp3 逐句落盘，manifest 只在
+    tts 收尾写一次，长跑中途它是上一版甚至不在。只认现稿句 id，历史残留 mp3 不算；
+    时长保留三位小数，与 tts 写 manifest 同口径（同一个 mutagen `info.length`）。
+    """
+    audio = langs.audio_dir(root, lang)
+    measured: dict[str, float] = {}
+    from_manifest: list[tuple[str, str]] = []
+    mp3_on_disk = False
+    for item in items:
+        sid = item["id"]
+        path = audio / f"{sid}.mp3"
+        if not path.is_file():
+            why = "mp3 缺失"
+        else:
+            mp3_on_disk = True
+            seconds = _mp3_seconds(path)
+            if seconds is not None:
+                measured[sid] = round(seconds, 3)
+                continue
+            why = "读不出时长"
+        if sid in by_manifest:  # 兜底：同句的 manifest 时长（上一轮收尾的读数）
+            measured[sid] = by_manifest[sid]
+            from_manifest.append((sid, why))
+    return measured, from_manifest, mp3_on_disk
+
+
+def stills_plan(root: Path, chars_per_sec: float | None, lang: str) -> None:
+    """按分镜每镜中点打印 `remotion still` 命令行（混合时间轴：逐句 mp3 实测，缺失回落 manifest）。
+
+    分镜解析复用 storyboard 模块的行文法唯一实现——两个消费者读同一个
+    storyboard.md，解析规则分叉即 split-brain。
+    """
     board = root / "script" / "storyboard.md"
     if not board.is_file():
         sys.exit(f"storyboard.md 不存在: {board} —— 分镜复检的前置是分镜本身")
@@ -117,13 +186,17 @@ def stills_plan(root: Path, chars_per_sec: float | None, lang: str) -> None:
     rate = chars_per_sec if explicit else _DEF_CHARS_PER_SEC[lang]
     manifest = langs.manifest(root, lang)
     narration = langs.narration_json(root, lang)
-    # manifest 缺失/部分句缺失都合法（长跑中途本来就只有一部分）：实测口径有多少
-    # 用多少，其余按语速外推（blend 的 length_fn 按语言取口径）。
+    # 实测口径以盘上逐句 mp3 为准：mp3 逐句落盘，manifest 只在 tts 收尾写一次，
+    # 长跑中途它是上一版甚至不在。缺失或读不出时长的句回落 manifest，再缺才按
+    # 语速外推（blend 的 length_fn 按语言取口径）。
     m_items = (
         json.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else []
     )
-    measured = {i["id"]: i["durationSec"] for i in m_items}
+    by_manifest = {i["id"]: i["durationSec"] for i in m_items}
     items = json.loads(narration.read_text(encoding="utf-8"))
+    measured, from_manifest, mp3_on_disk = measured_from_mp3(
+        items, by_manifest, root, lang
+    )
     rows = compute(
         blend(items, measured, rate, length_fn_for(lang)), load_constants(root)
     )
@@ -133,12 +206,46 @@ def stills_plan(root: Path, chars_per_sec: float | None, lang: str) -> None:
     unit = langs.LANGS[lang].unit
     note = "" if explicit or lang == langs.PRIMARY else "，未标定仅量级参考"
     props = "" if lang == langs.PRIMARY else f' --props \'{{"lang":"{lang}"}}\''
-    covered = len(measured)
+    n_mp3 = len(measured) - len(from_manifest)
+    if n_mp3 == 0:  # 没有一句读自 mp3：表头沿用只有 manifest 时的原样
+        head = f"实测 {len(measured)}/{len(items)} 句（其余按 {rate:g} {unit}/秒外推{note}）"
+    else:
+        rest = len(items) - len(measured)
+        head = f"实测 {len(measured)}/{len(items)} 句（mp3 {n_mp3}"
+        if from_manifest:
+            head += f" · manifest {len(from_manifest)}"
+        head += "）"
+        if rest:
+            head += f"，其余 {rest} 句按 {rate:g} {unit}/秒外推{note}"
     print(
-        f">> 抽帧计划 · {root.name} · {len(beats)} 镜 · "
-        f"实测 {covered}/{len(items)} 句（其余按 {rate:g} {unit}/秒外推{note}）\n"
+        f">> 抽帧计划 · {root.name} · {len(beats)} 镜 · {head}\n"
         f"    在 video/ 目录下执行（首帧含打包 ~100s，之后每帧 4–5s）："
     )
+    # 只有 manifest、没有 mp3 时没有可点名的回落句，这一行不打；表头与这一行沿用
+    # 原样，其余提示行各有各的条件
+    if from_manifest and mp3_on_disk:
+        named = "、".join(f"{sid}（{why}）" for sid, why in from_manifest)
+        print(f"    逐句 mp3 不全，这些句按 manifest 时长：{named}")
+    missing = [i["id"] for i in items if i["id"] not in measured]
+    if missing:
+        print(f"    尚无音频、按语速外推的句：{' '.join(missing)}")
+    fell_back = {sid for sid, _ in from_manifest}
+    # 读自 mp3 的句里与 manifest 对不上的（manifest 无该行也算）：排期与渲染不同轴
+    drifted = [
+        sid
+        for sid, dur in measured.items()
+        if sid not in fell_back and by_manifest.get(sid) != dur
+    ]
+    if not manifest.is_file():
+        print(
+            "    提示：manifest.json 不在，remotion still 会拒渲，tts 收尾写出后才可执行"
+        )
+    elif drifted:
+        print(
+            f"    提示：{len(drifted)} 句的 mp3 时长与 manifest.json 不一致：渲染侧"
+            "（remotion still）按盘上 manifest 排轴，这里的帧号按盘上音频实测，"
+            "mp3 缺失的句仍是估计值，以 tts 收尾重写 manifest 之后为准"
+        )
     for beat_id, left, right, _cell in beats:
         if left not in by_id or right not in by_id:
             print(
@@ -401,8 +508,9 @@ def frame_diff(a: Path, b: Path) -> dict:
     """两帧的差异摘要（纯函数，供 --compare 与单测）。
 
     mean：RGB 三通道平均绝对差（0-255）；frac：任一通道差 > DIFF_JND 的像素占比；
-    bbox：差异像素的包围盒 (x0, y0, x1, y1)，全同帧为 None。JND 取 12——抗 jpeg
-    压缩噪声的经验下限，非感知模型。
+    bbox：差异像素的包围盒 (x0, y0, x1, y1)，全同帧为 None；shape：帧几何
+    (h, w)——供调用侧做分带判别（bbox.y0 ≥ h-带高 ⟺ 差异全落底部带内，I-088）。
+    JND 取 12——抗 jpeg 压缩噪声的经验下限，非感知模型。
     """
     import numpy as np
     from PIL import Image
@@ -410,16 +518,28 @@ def frame_diff(a: Path, b: Path) -> dict:
     A = np.asarray(Image.open(a).convert("RGB"), dtype=np.float32)
     B = np.asarray(Image.open(b).convert("RGB"), dtype=np.float32)
     if A.shape != B.shape:
-        return {"mean": 255.0, "frac": 1.0, "bbox": None, "shape_mismatch": True}
+        return {
+            "mean": 255.0,
+            "frac": 1.0,
+            "bbox": None,
+            "shape_mismatch": True,
+            "shape": None,
+        }
     d = np.abs(A - B).max(axis=2)
     mask = d > DIFF_JND
     if not mask.any():
-        return {"mean": float(np.abs(A - B).mean()), "frac": 0.0, "bbox": None}
+        return {
+            "mean": float(np.abs(A - B).mean()),
+            "frac": 0.0,
+            "bbox": None,
+            "shape": (int(A.shape[0]), int(A.shape[1])),
+        }
     ys, xs = np.nonzero(mask)
     return {
         "mean": float(np.abs(A - B).mean()),
         "frac": float(mask.mean()),
         "bbox": (int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())),
+        "shape": (int(A.shape[0]), int(A.shape[1])),
     }
 
 
@@ -494,7 +614,7 @@ INTRUSION_MIN_W_PX = 24
 CONTRAST_MIN = 4.5
 #: A/B 对拍的逐像素刚可辨差异（just-noticeable diff 的经验值）
 DIFF_JND = 12
-#: 纯底色段判据（RSI-020）的几何：画面内容区 = 顶部安全带（y<56，章节条零碰撞
+#: 纯底色段判据（I-020）的几何：画面内容区 = 顶部安全带（y<56，章节条零碰撞
 #: 带，几何 SSOT 见 ChapterProgress.tsx 注释）之下、字幕安全带（底部 160px）之上
 #: ——场景内容按设计契约全部落在这条带内，空段判定只看它。
 CONTENT_TOP_PX = 56
@@ -559,8 +679,13 @@ def check_theme(root: Path, msgs: list[str]) -> None:
     bg = hex_rgb(colors["bg"])
     print(f">> 主题对比度 · 基准 bg {colors['bg']}")
     for key, val in colors.items():
-        if key in ("bg", "panel", "panelBorder") or key.endswith("Deep"):
-            continue  # 容器/描边色不承载正文信息
+        if (
+            key in ("bg", "panel", "panelBorder")
+            or key.endswith("Deep")
+            or key.startswith(("paper", "terminal"))
+        ):
+            continue  # 容器/描边与表面绑定色（paper*/terminal* 纸面/终端槽）不落
+            # 页面 bg——门只管概念色 on bg 可读性，对 bg 配对是辖域外误报（I-073）
         ratio = wcag_ratio(hex_rgb(val), bg)
         mark = "✅" if ratio >= CONTRAST_MIN else "❌"
         print(f"  {mark} {key:<10} {val}  对 bg 对比度 {ratio:.2f}:1")
@@ -571,7 +696,11 @@ def check_theme(root: Path, msgs: list[str]) -> None:
 
 
 def mean_hash(gray) -> int:
-    """16×16 灰度均值哈希（dHash 简化版）：以均值为阈值的位图指纹。"""
+    """16×16 灰度均值哈希（dHash 简化版）：以均值为阈值的位图指纹。
+
+    已知失明面：同带稀疏笔画重排（换字幕文字）让 cell 均值全部留在阈值同侧、
+    一位不翻——冻帧判定对指纹相同帧对另做像素级复核（I-085），勿单独加密指纹。
+    """
     bits = 0
     avg = float(gray.mean())
     for v in gray.flatten():
@@ -612,7 +741,7 @@ def check_frames(
     timeline: dict[str, tuple[float, float]] | None = None,
     max_dark_sec: float | None = None,
 ) -> None:
-    """逐帧体检（黑帧/侵入/字幕/冻帧）+ 纯底色段跨帧时序门（RSI-020）。
+    """逐帧体检（黑帧/侵入/字幕/冻帧）+ 纯底色段跨帧时序门（I-020）。
 
     `timeline`（{句id: (startSec, spanSec)}，qa_frames.resolve_timeline() 的产物）给到时
     才启用纯底色段判定——须句中点采样形态；--beat-heads 的头帧名不在时间轴里，
@@ -683,10 +812,39 @@ def check_frames(
         )
 
     if freeze_check:
-        for (a, _), (b, _) in zip(ordered, ordered[1:], strict=False):
+        for (a, pa), (b, pb) in zip(ordered, ordered[1:], strict=False):
             if a.rsplit("-", 1)[0][:2] == b.rsplit("-", 1)[0][:2]:  # 同幕前缀
                 if hashes[a] == hashes[b]:
-                    msgs.append(f"WARN {a} 与 {b} 帧指纹相同（疑似冻帧/beat 窗口错位）")
+                    # 指纹相同不定罪：16×16 均值哈希对「装置静持 + 仅字幕换字」
+                    # 系统性失明（I-085），而静持幕跨句是合法形态（--beat-heads
+                    # 头帧早持同判）。像素级复核（JND=12 抗 jpeg 噪声）三态（I-088）：
+                    # 两帧全同 → WARN 冻帧；实差仅落字幕带（bbox.y0 = 差异像素最小
+                    # y，y0 ≥ h-band_px ⟺ 差异全在带内——精确等价）→ 装置区冻结
+                    # 而时间仅在字幕层走 = beat 错位嫌疑，WARN；实差涉及装置区 =
+                    # 装置区有可见变化（装置微动/ChapterProgress 前沿推进——帧驱动
+                    # 全局层，见 ChapterProgress.tsx）→ 时间在走，INFO。
+                    d = frame_diff(pa, pb)
+                    if d["frac"] == 0.0:
+                        msgs.append(
+                            f"WARN {a} 与 {b} 帧指纹相同（疑似冻帧/beat 窗口错位）"
+                        )
+                    elif (
+                        d["bbox"] is not None
+                        and d["shape"] is not None
+                        and d["bbox"][1] >= d["shape"][0] - band_px
+                    ):
+                        msgs.append(
+                            f"WARN {a} 与 {b} 帧指纹相同，装置区冻结仅字幕推进"
+                            f"（{d['frac']:.2%}@{d['bbox']}"
+                            "——beat 错位嫌疑：装置区零差而时间仅在字幕层走，"
+                            "查分镜覆盖/采样窗（check_script.py --check-scenes））"
+                        )
+                    else:
+                        msgs.append(
+                            f"INFO {a} 与 {b} 帧指纹相同，像素复核有实差"
+                            f"（{d['frac']:.2%}@{d['bbox']}"
+                            "——静持幕/字幕更换，不判冻帧）"
+                        )
 
     _check_blank_runs(blank_rows, timeline or {}, max_dark_sec, msgs)
 
@@ -697,7 +855,7 @@ def _check_blank_runs(
     max_dark_sec: float | None,
     msgs: list[str],
 ) -> None:
-    """纯底色段门（RSI-020）：内容区无内容的采样帧连成段，持续 ≥ 阈值 → FAIL。
+    """纯底色段门（I-020）：内容区无内容的采样帧连成段，持续 ≥ 阈值 → FAIL。
 
     单帧判据对「整段仅字幕无画面」失明（帧均值被字幕带抬高、相邻帧字幕文本不同
     指纹也不同），必须跨帧看时长。run 不跨幕（幕间 SceneFade 淡出尾会让两侧帧
@@ -743,7 +901,7 @@ def _check_blank_runs(
 # ---------------- main ----------------
 
 
-def main() -> None:
+def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="按句 id 抽帧视觉 QA + 自动体检",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -791,8 +949,8 @@ def main() -> None:
     parser.add_argument(
         "--stills-plan",
         action="store_true",
-        help="只打印分幕复检的 remotion still 命令计划（零依赖，无需视频；"
-        "实测句用 manifest 时长、其余按语速外推）",
+        help="只打印分幕复检的 remotion still 命令计划（无需视频；有逐句 mp3 时读"
+        "时长要 mutagen；实测句以逐句 mp3 为准，缺失回落 manifest，其余按语速外推）",
     )
     parser.add_argument(
         "--chars-per-sec",
@@ -829,31 +987,277 @@ def main() -> None:
     )
     parser.add_argument("video", nargs="?", help="渲染产物 mp4 路径")
     parser.add_argument("ids", nargs="*", help="句 id 列表")
-    args = parser.parse_args()
+    return parser
 
-    root = Path(args.project).resolve()
 
-    if (args.transition or args.loop) and (args.stills_plan or args.check_theme):
-        parser.error("--transition/--loop 不能与 --stills-plan/--check-theme 组合")
+def _run_check_theme(root: Path) -> None:
+    msgs: list[str] = []
+    check_theme(root, msgs)
+    for m in msgs:
+        print(f"  {m}")
+    print(f">> --check-theme · FAIL {sum(m.startswith('FAIL') for m in msgs)}")
+    sys.exit(1 if any(m.startswith("FAIL") for m in msgs) else 0)
 
-    # --compare 自带两个视频路径，不消费普通模式的 <video> 位置参数；argparse 仍会
-    # 把 compare 后的首个裸句 id 填进 video，须在选择器计数前归还给 ids。
-    if args.compare and args.video:
-        args.ids.insert(0, args.video)
-        args.video = None
 
-    if args.stills_plan:
-        stills_plan(root, args.chars_per_sec, args.lang)
-        return
+def _select_ids(
+    args: argparse.Namespace, tl: dict[str, tuple[float, float]]
+) -> list[str]:
+    """默认路径的句 id 选择：--scene 多幕 / --last-n 末 N 句 / 显式句 id 列表。"""
+    if args.scene:
+        # 每幕**独立**抽样再拼接：抽样步长按各幕自身句数算，否则多幕合并后
+        # 步长被总数放大，句少的幕会被整幕跳过（静默漏检，与 --scene 单值那个
+        # 坑同族）。幕序按 tl 的出现顺序，与传参顺序无关。
+        ids = []
+        for scene in args.scene:
+            prefix = scene.lower() + "-"
+            scene_ids = [k for k in tl if k.startswith(prefix)]
+            if not scene_ids:
+                print(f"跳过无匹配句的幕: {scene}")
+                continue
+            ids += scene_ids[:: max(1, len(scene_ids) // 8)]  # 每幕最多抽 ~8 帧
+    elif args.last_n:
+        ids = list(tl)[-args.last_n :]
+    else:
+        ids = args.ids
+    return ids
 
-    if args.check_theme:
+
+def _extract_samples(
+    ffmpeg: list[str],
+    video: Path,
+    root: Path,
+    out: Path,
+    ids: list[str],
+    tl: dict[str, tuple[float, float]],
+    offset: float,
+) -> list[str]:
+    """句中点抽帧（含 offset）；未知句 id 点名跳过。→ 已抽出的句 id。"""
+    extracted: list[str] = []
+    for sid in ids:
+        if sid not in tl:
+            print(f"跳过未知句 id: {sid}")
+            continue
+        start, dur = tl[sid]
+        ts = start + dur / 2 - offset
+        dst = out / f"{sid}.png"
+        extract_frame(ffmpeg, video, root / "video", ts, dst)
+        extracted.append(sid)
+        print(f"{sid} @ {ts:.2f}s -> {dst.relative_to(root)}")
+    return extracted
+
+
+def _run_default_check(
+    args: argparse.Namespace,
+    root: Path,
+    out: Path,
+    extracted: list[str],
+    tl: dict[str, tuple[float, float]],
+) -> None:
+    """默认路径 --check 尾段：渐黑豁免判定 + 带病配置拒跑 + 逐帧体检与汇总。"""
+    # 末 beat 渐黑豁免：分镜**末两个表格行**的**前 4 列**含「渐黑」字样时，最后一个
+    # 抽帧允许黑（列范围与行窗口的判据 SSOT 在 tail_row_has_fade docstring）。
+    # 按表格行而非文件末行——分镜表末尾常跟「字幕规范/实现映射」散文节，文件末行
+    # 判定会让豁免永不命中（EP1/EP2 实测如此）。
+    board = root / "script" / "storyboard.md"
+    fade_tail = tail_row_has_fade(board)
+    msgs: list[str] = []
+    # 纯底色段阈值走 config（toml 可覆写，默认 8s）；缺 pipeline.toml 时 load
+    # 返回 {}，兜底即 SCHEMA 默认（缺文件时也无 tts.style，档位分层不适用）。
+    qa_cfg, _origin, qa_fails, _warns = config.load(root, required=False, scope={"qa"})
+    if qa_fails:
+        # validate 的 FAIL 不许被静默丢弃（config.py 自述存在的首要理由就是
+        # 消灭「你以为开着其实关着的门」）：字符串值会在阈值比较处裸
+        # traceback、负值会借「0=关闭」分支无声关门——独立直调本命令正是
+        # 09 ⑨ 必做路径，不能赌 pipeline.py check 先跑过全量 validate。
+        sys.exit(
+            "FAIL: qa 配置校验失败，自动体检拒绝带病运行"
+            "（0 = 关闭纯底色段门是唯一合法关闭形态）：\n      "
+            + "\n      ".join(qa_fails)
+        )
+    max_dark = qa_cfg.get("qa", {}).get(
+        "max_dark_sec", config.default("qa.max_dark_sec")
+    )
+    check_frames(
+        out,
+        extracted,
+        args.scale,
+        fade_tail,
+        msgs,
+        timeline=tl,
+        max_dark_sec=max_dark,
+    )
+    for m in msgs:
+        print(f"  {m}")
+    n_fail = sum(m.startswith("FAIL") for m in msgs)
+    print(
+        f">> 自动体检 · FAIL {n_fail} · WARN {sum(m.startswith('WARN') for m in msgs)}"
+    )
+    sys.exit(1 if n_fail else 0)
+
+
+def _run_beat_heads(
+    args: argparse.Namespace,
+    root: Path,
+    tl: dict[str, tuple[float, float]],
+    offset: float,
+    parser: argparse.ArgumentParser,
+) -> None:
+    """每 beat 头部连抽 N 帧（ISSUE-170 补盲）；此模式 --check 关闭冻帧判定。"""
+    video = Path(args.video).resolve()
+    out = langs.frames_dir(root, args.lang)
+    board = root / "script" / "storyboard.md"
+    if not board.is_file():
+        sys.exit(f"storyboard.md 不存在: {board} —— --beat-heads 需要分镜表")
+    samples = beat_head_samples(
+        parse_storyboard(board),
+        tl,
+        load_constants(root)["fps"],
+        args.beat_heads,
+        offset,
+        args.scene,
+    )
+    if not samples:
+        parser.error("--beat-heads 未选中任何可抽取 beat")
+    out.mkdir(parents=True, exist_ok=True)
+    ffmpeg = ["pnpm", "exec", "remotion", "ffmpeg"]
+    extracted: list[str] = []
+    for name, ts in samples:
+        dst = out / f"{name}.png"
+        extract_frame(ffmpeg, video, root / "video", ts, dst)
+        extracted.append(name)
+        print(f"{name} @ {ts:.2f}s -> {dst.relative_to(root)}")
+    if args.check:
+        board_fade = tail_row_has_fade(board)
         msgs: list[str] = []
-        check_theme(root, msgs)
+        check_frames(
+            out,
+            extracted,
+            args.scale,
+            board_fade,
+            msgs,
+            freeze_check=False,
+            subtitle_check=False,
+        )
         for m in msgs:
             print(f"  {m}")
-        print(f">> --check-theme · FAIL {sum(m.startswith('FAIL') for m in msgs)}")
-        sys.exit(1 if any(m.startswith("FAIL") for m in msgs) else 0)
+        n_fail = sum(m.startswith("FAIL") for m in msgs)
+        print(
+            f">> beat 头部体检 · FAIL {n_fail} ·"
+            f" WARN {sum(m.startswith('WARN') for m in msgs)}（冻帧判定已关闭）"
+        )
+        sys.exit(1 if n_fail else 0)
 
+
+def _run_custom_sampling(
+    args: argparse.Namespace,
+    root: Path,
+    tl: dict[str, tuple[float, float]],
+    offset: float,
+    parser: argparse.ArgumentParser,
+) -> None:
+    """--transition/--loop 自定义边界帧抽样 + 可选体检（黑帧与字幕安全区）。"""
+    video = Path(args.video).resolve()
+    out = langs.frames_dir(root, args.lang)
+    constants = load_constants(root)
+    samples = _custom_samples(
+        tl,
+        args.transition or [],
+        args.loop or [],
+        args.scene,
+        constants["fps"],
+        offset,
+        parser,
+        js_round(constants["tailSec"] * constants["fps"]),
+    )
+    out.mkdir(parents=True, exist_ok=True)
+    ffmpeg = ["pnpm", "exec", "remotion", "ffmpeg"]
+    extracted: list[str] = []
+    for name, timestamp in samples:
+        dst = out / f"{name}.png"
+        extract_frame(ffmpeg, video, root / "video", timestamp, dst, precise=True)
+        extracted.append(name)
+        print(f"{name} @ {timestamp:.2f}s -> {dst.relative_to(root)}")
+    if args.check:
+        # 渐黑豁免按帧位判定（_fade_exempt_last）：请求集不覆盖片尾时末位只是
+        # 普通边界帧，不得豁免；缺分镜表时 tail_row_has_fade 返回 False，不炸不豁免。
+        board_fade = tail_row_has_fade(root / "script" / "storyboard.md")
+        fade_exempt = _fade_exempt_last(
+            board_fade, samples, tl, constants["fps"], offset
+        )
+        msgs: list[str] = []
+        check_frames(
+            out,
+            extracted,
+            args.scale,
+            fade_exempt,
+            msgs,
+            freeze_check=False,
+            subtitle_check=False,
+        )
+        for message in msgs:
+            print(f"  {message}")
+        failures = sum(message.startswith("FAIL") for message in msgs)
+        print(
+            f">> 过渡/loop 抽帧体检 · FAIL {failures} · "
+            f"WARN {sum(message.startswith('WARN') for message in msgs)}"
+            "（仅检查黑帧与字幕安全区；morph/loop 连续性须人工验收）"
+        )
+        sys.exit(1 if failures else 0)
+    print("（morph/loop 连续性与速度须人工验收；本次未启用自动像素门）")
+
+
+def _run_compare(
+    args: argparse.Namespace,
+    root: Path,
+    tl: dict[str, tuple[float, float]],
+    parser: argparse.ArgumentParser,
+) -> None:
+    """A/B 对拍：同帧号抽两版，差异摘要按占比降序（advisory，退出码恒 0）。"""
+    va, vb = (Path(x).resolve() for x in args.compare)
+    ids = (
+        [k for sc in args.scene for k in tl if k.startswith(sc.lower() + "-")]
+        if args.scene
+        else (list(tl)[-args.last_n :] if args.last_n else args.ids)
+    )
+    if not ids:
+        parser.error("--compare 未选中任何可对拍句")
+    out_ab = root / "out" / "frames-ab"
+    out_ab.mkdir(parents=True, exist_ok=True)
+    ffmpeg = ["pnpm", "exec", "remotion", "ffmpeg"]
+    rows: list[tuple[str, dict]] = []
+    for sid in ids:
+        if sid not in tl:
+            print(f"跳过未知句 id: {sid}")
+            continue
+        ts = tl[sid][0] + tl[sid][1] / 2 - args.offset
+        fa, fb = out_ab / f"{sid}.a.png", out_ab / f"{sid}.b.png"
+        extract_frame(ffmpeg, va, root / "video", ts, fa)
+        extract_frame(ffmpeg, vb, root / "video", ts, fb)
+        rows.append((sid, frame_diff(fa, fb)))
+        print(f"{sid} @ {ts:.2f}s 已对拍")
+    if not rows:
+        parser.error("--compare 未抽取到任何有效帧")
+    rows.sort(key=lambda r: r[1]["frac"], reverse=True)
+    print()
+    for sid, d in rows:
+        bbox = d["bbox"]
+        print(
+            f"  {sid}: meanΔ {d['mean']:6.2f} · 差异像素 {d['frac'] * 100:5.1f}%"
+            + (f" · bbox {bbox}" if bbox else "")
+        )
+    hot = sum(1 for _, d in rows if d["frac"] > 0.05)
+    print(
+        f">> A/B 对拍 {len(rows)} 帧 · 差异像素 >5% 共 {hot} 帧"
+        "（差异帧须逐一归因后才能接受；工具不替人判定「变好还是变坏」）"
+    )
+
+
+def _validate_selectors(
+    args: argparse.Namespace, parser: argparse.ArgumentParser
+) -> bool:
+    """选择器互斥校验（elif 链整块搬移，分支顺序即报错优先级，不可重排）。
+
+    → custom_sampling：--transition/--loop 自定义采样形态（后续分派据此走）。"""
     custom_sampling = bool(args.transition or args.loop)
     selectors = sum(bool(x) for x in (args.scene, args.last_n, args.ids))
     if custom_sampling:
@@ -884,221 +1288,57 @@ def main() -> None:
         parser.error(
             "需要 <video> 且 --scene / --last-n / ids 三选一（或用 --check-theme）"
         )
+    return custom_sampling
+
+
+def main() -> None:
+    parser = _build_parser()
+    args = parser.parse_args()
+
+    root = Path(args.project).resolve()
+
+    if (args.transition or args.loop) and (args.stills_plan or args.check_theme):
+        parser.error("--transition/--loop 不能与 --stills-plan/--check-theme 组合")
+
+    # --compare 自带两个视频路径，不消费普通模式的 <video> 位置参数；argparse 仍会
+    # 把 compare 后的首个裸句 id 填进 video，须在选择器计数前归还给 ids。
+    if args.compare and args.video:
+        args.ids.insert(0, args.video)
+        args.video = None
+
+    if args.stills_plan:
+        stills_plan(root, args.chars_per_sec, args.lang)
+        return
+
+    if args.check_theme:
+        _run_check_theme(root)
+        return
+
+    custom_sampling = _validate_selectors(args, parser)
 
     tl = resolve_timeline(root, args.lang)
     offset = args.offset
 
     if args.compare:
-        # A/B 对拍：同帧号抽两版，差异摘要按占比降序（advisory，退出码恒 0）
-        from check_script import parse_storyboard  # noqa: PLC0415 - 同目录模块
-
-        va, vb = (Path(x).resolve() for x in args.compare)
-        ids = (
-            [k for sc in args.scene for k in tl if k.startswith(sc.lower() + "-")]
-            if args.scene
-            else (list(tl)[-args.last_n :] if args.last_n else args.ids)
-        )
-        if not ids:
-            parser.error("--compare 未选中任何可对拍句")
-        out_ab = root / "out" / "frames-ab"
-        out_ab.mkdir(parents=True, exist_ok=True)
-        ffmpeg = ["pnpm", "exec", "remotion", "ffmpeg"]
-        rows: list[tuple[str, dict]] = []
-        for sid in ids:
-            if sid not in tl:
-                print(f"跳过未知句 id: {sid}")
-                continue
-            ts = tl[sid][0] + tl[sid][1] / 2 - offset
-            fa, fb = out_ab / f"{sid}.a.png", out_ab / f"{sid}.b.png"
-            extract_frame(ffmpeg, va, root / "video", ts, fa)
-            extract_frame(ffmpeg, vb, root / "video", ts, fb)
-            rows.append((sid, frame_diff(fa, fb)))
-            print(f"{sid} @ {ts:.2f}s 已对拍")
-        if not rows:
-            parser.error("--compare 未抽取到任何有效帧")
-        rows.sort(key=lambda r: r[1]["frac"], reverse=True)
-        print()
-        for sid, d in rows:
-            bbox = d["bbox"]
-            print(
-                f"  {sid}: meanΔ {d['mean']:6.2f} · 差异像素 {d['frac'] * 100:5.1f}%"
-                + (f" · bbox {bbox}" if bbox else "")
-            )
-        hot = sum(1 for _, d in rows if d["frac"] > 0.05)
-        print(
-            f">> A/B 对拍 {len(rows)} 帧 · 差异像素 >5% 共 {hot} 帧"
-            "（差异帧须逐一归因后才能接受；工具不替人判定「变好还是变坏」）"
-        )
+        _run_compare(args, root, tl, parser)
         return
 
     video = Path(args.video).resolve()
     out = langs.frames_dir(root, args.lang)
     if custom_sampling:
-        constants = load_constants(root)
-        samples = _custom_samples(
-            tl,
-            args.transition or [],
-            args.loop or [],
-            args.scene,
-            constants["fps"],
-            offset,
-            parser,
-            js_round(constants["tailSec"] * constants["fps"]),
-        )
-        out.mkdir(parents=True, exist_ok=True)
-        ffmpeg = ["pnpm", "exec", "remotion", "ffmpeg"]
-        extracted: list[str] = []
-        for name, timestamp in samples:
-            dst = out / f"{name}.png"
-            extract_frame(ffmpeg, video, root / "video", timestamp, dst, precise=True)
-            extracted.append(name)
-            print(f"{name} @ {timestamp:.2f}s -> {dst.relative_to(root)}")
-        if args.check:
-            # 渐黑豁免按帧位判定（_fade_exempt_last）：请求集不覆盖片尾时末位只是
-            # 普通边界帧，不得豁免；缺分镜表时 tail_row_has_fade 返回 False，不炸不豁免。
-            board_fade = tail_row_has_fade(root / "script" / "storyboard.md")
-            fade_exempt = _fade_exempt_last(
-                board_fade, samples, tl, constants["fps"], offset
-            )
-            msgs: list[str] = []
-            check_frames(
-                out,
-                extracted,
-                args.scale,
-                fade_exempt,
-                msgs,
-                freeze_check=False,
-                subtitle_check=False,
-            )
-            for message in msgs:
-                print(f"  {message}")
-            failures = sum(message.startswith("FAIL") for message in msgs)
-            print(
-                f">> 过渡/loop 抽帧体检 · FAIL {failures} · "
-                f"WARN {sum(message.startswith('WARN') for message in msgs)}"
-                "（仅检查黑帧与字幕安全区；morph/loop 连续性须人工验收）"
-            )
-            sys.exit(1 if failures else 0)
-        print("（morph/loop 连续性与速度须人工验收；本次未启用自动像素门）")
+        _run_custom_sampling(args, root, tl, offset, parser)
         return
     if args.beat_heads:
-        from check_script import parse_storyboard  # noqa: PLC0415 - 同目录模块
-
-        board = root / "script" / "storyboard.md"
-        if not board.is_file():
-            sys.exit(f"storyboard.md 不存在: {board} —— --beat-heads 需要分镜表")
-        samples = beat_head_samples(
-            parse_storyboard(board),
-            tl,
-            load_constants(root)["fps"],
-            args.beat_heads,
-            offset,
-            args.scene,
-        )
-        if not samples:
-            parser.error("--beat-heads 未选中任何可抽取 beat")
-        out.mkdir(parents=True, exist_ok=True)
-        ffmpeg = ["pnpm", "exec", "remotion", "ffmpeg"]
-        extracted: list[str] = []
-        for name, ts in samples:
-            dst = out / f"{name}.png"
-            extract_frame(ffmpeg, video, root / "video", ts, dst)
-            extracted.append(name)
-            print(f"{name} @ {ts:.2f}s -> {dst.relative_to(root)}")
-        if args.check:
-            board_fade = tail_row_has_fade(board)
-            msgs: list[str] = []
-            check_frames(
-                out,
-                extracted,
-                args.scale,
-                board_fade,
-                msgs,
-                freeze_check=False,
-                subtitle_check=False,
-            )
-            for m in msgs:
-                print(f"  {m}")
-            n_fail = sum(m.startswith("FAIL") for m in msgs)
-            print(
-                f">> beat 头部体检 · FAIL {n_fail} ·"
-                f" WARN {sum(m.startswith('WARN') for m in msgs)}（冻帧判定已关闭）"
-            )
-            sys.exit(1 if n_fail else 0)
+        _run_beat_heads(args, root, tl, offset, parser)
         return
-    if args.scene:
-        # 每幕**独立**抽样再拼接：抽样步长按各幕自身句数算，否则多幕合并后
-        # 步长被总数放大，句少的幕会被整幕跳过（静默漏检，与 --scene 单值那个
-        # 坑同族）。幕序按 tl 的出现顺序，与传参顺序无关。
-        ids = []
-        for scene in args.scene:
-            prefix = scene.lower() + "-"
-            scene_ids = [k for k in tl if k.startswith(prefix)]
-            if not scene_ids:
-                print(f"跳过无匹配句的幕: {scene}")
-                continue
-            ids += scene_ids[:: max(1, len(scene_ids) // 8)]  # 每幕最多抽 ~8 帧
-    elif args.last_n:
-        ids = list(tl)[-args.last_n :]
-    else:
-        ids = args.ids
+    ids = _select_ids(args, tl)
 
     out.mkdir(parents=True, exist_ok=True)
     ffmpeg = ["pnpm", "exec", "remotion", "ffmpeg"]
-    extracted: list[str] = []
-    for sid in ids:
-        if sid not in tl:
-            print(f"跳过未知句 id: {sid}")
-            continue
-        start, dur = tl[sid]
-        ts = start + dur / 2 - offset
-        dst = out / f"{sid}.png"
-        extract_frame(ffmpeg, video, root / "video", ts, dst)
-        extracted.append(sid)
-        print(f"{sid} @ {ts:.2f}s -> {dst.relative_to(root)}")
+    extracted = _extract_samples(ffmpeg, video, root, out, ids, tl, offset)
 
     if args.check:
-        # 末 beat 渐黑豁免：分镜**末两个表格行**的**前 4 列**含「渐黑」字样时，最后一个
-        # 抽帧允许黑（列范围与行窗口的判据 SSOT 在 tail_row_has_fade docstring）。
-        # 按表格行而非文件末行——分镜表末尾常跟「字幕规范/实现映射」散文节，文件末行
-        # 判定会让豁免永不命中（EP1/EP2 实测如此）。
-        board = root / "script" / "storyboard.md"
-        fade_tail = tail_row_has_fade(board)
-        msgs: list[str] = []
-        # 纯底色段阈值走 config（toml 可覆写，默认 8s）；缺 pipeline.toml 时 load
-        # 返回 {}，兜底即 SCHEMA 默认（缺文件时也无 tts.style，档位分层不适用）。
-        qa_cfg, _origin, qa_fails, _warns = config.load(
-            root, required=False, scope={"qa"}
-        )
-        if qa_fails:
-            # validate 的 FAIL 不许被静默丢弃（config.py 自述存在的首要理由就是
-            # 消灭「你以为开着其实关着的门」）：字符串值会在阈值比较处裸
-            # traceback、负值会借「0=关闭」分支无声关门——独立直调本命令正是
-            # 09 ⑨ 必做路径，不能赌 pipeline.py check 先跑过全量 validate。
-            sys.exit(
-                "FAIL: qa 配置校验失败，自动体检拒绝带病运行"
-                "（0 = 关闭纯底色段门是唯一合法关闭形态）：\n      "
-                + "\n      ".join(qa_fails)
-            )
-        max_dark = qa_cfg.get("qa", {}).get(
-            "max_dark_sec", config.default("qa.max_dark_sec")
-        )
-        check_frames(
-            out,
-            extracted,
-            args.scale,
-            fade_tail,
-            msgs,
-            timeline=tl,
-            max_dark_sec=max_dark,
-        )
-        for m in msgs:
-            print(f"  {m}")
-        n_fail = sum(m.startswith("FAIL") for m in msgs)
-        print(
-            f">> 自动体检 · FAIL {n_fail} · WARN {sum(m.startswith('WARN') for m in msgs)}"
-        )
-        sys.exit(1 if n_fail else 0)
+        _run_default_check(args, root, out, extracted, tl)
 
 
 if __name__ == "__main__":

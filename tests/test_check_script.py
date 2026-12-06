@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from helpers import zh_digest as _zh_digest
+from helpers import ADDED_SENTENCE, edit_narration, zh_digest as _zh_digest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "check_script.py"
 
@@ -136,7 +136,7 @@ def test_measured_budget_uses_manifest(project):
     assert "实测口径" in out
 
 
-# -------- RSI-034：实测门只对「属于当前生效引擎」的 manifest 执法 --------
+# -------- I-034：实测门只对「属于当前生效引擎」的 manifest 执法 --------
 
 
 def test_draft_voice_anchor_skips_measured_budget(project):
@@ -167,7 +167,7 @@ def test_edge_final_without_anchor_enforces_measured_budget(project):
 
 
 def test_upgrade_midstate_marker_mismatch_skips_measured_budget(project):
-    """升档中间态（RSI-034 核心钉子）：toml 已翻 indextts、.engine 标记还是
+    """升档中间态（I-034 核心钉子）：toml 已翻 indextts、.engine 标记还是
     edge 草声——--pre-tts 前置门不得拿旧引擎墙钟对新档窗口假红拦死重配。"""
     write_board(project, BOARD_OK)
     write_config(
@@ -297,7 +297,7 @@ def test_model_designator_warns_not_fails(project):
     assert "WARN" in out and "一千零八十" in out
 
 
-# ---------------- zh 字幕单行宽度门（RSI-024：物理上限 50 全角当量） ----------------
+# ---------------- zh 字幕单行宽度门（I-024：物理上限 50 全角当量） ----------------
 
 
 def _write_current_gen_subtitle(root: Path) -> None:
@@ -353,7 +353,7 @@ def test_subtitle_width_runs_in_pre_tts(project):
     assert "超字幕单行上限" in out
 
 
-# ---------------- p0-01 开篇钩子句式 WARN（RSI-039；执法主体=④ 评审门） ----------------
+# ---------------- p0-01 开篇钩子句式 WARN（I-039；执法主体=④ 评审门） ----------------
 
 
 def test_opening_hook_plain_opener_warns(project):
@@ -369,7 +369,7 @@ def test_opening_hook_plain_opener_warns(project):
 
 
 def test_opening_hook_negation_prefix_passes(project):
-    """「这不是」起头零 WARN——否定式悬念钩合法（RSI-039 判定口径）。"""
+    """「这不是」起头零 WARN——否定式悬念钩合法（I-039 判定口径）。"""
     write_board(project, BOARD_OK)
     write_config(project, CFG_OK)
     write_narration(project, ["这不是一支普通的科普视频。", BENIGN, BENIGN, BENIGN])
@@ -462,7 +462,7 @@ def test_pre_tts_json_output_without_storyboard(project):
     # 输出 = 前置门头部行（人读）+ 多行 JSON（indent=1）；从第一个 "{" 起解析
     payload = _j.loads(out[out.index("{") :])
     assert payload["fails"] == []
-    # 夹具 p0-01 是平铺开场，触发已知的开篇钩子 WARN（RSI-039，WARN 不判死）——
+    # 夹具 p0-01 是平铺开场，触发已知的开篇钩子 WARN（I-039，WARN 不判死）——
     # JSON 面关心 fails 清零与 warns 可消费，不锁定 WARN 明细。
     assert all(w.startswith("WARN") for w in payload["warns"]), payload["warns"]
     assert any("p0-01" in w and "开篇钩子" in w for w in payload["warns"])
@@ -491,7 +491,7 @@ def test_pron_candidates_silent_on_clean_text(project):
     assert "候选命中 0 处" in out
 
 
-# ---------------- --term-density：④B 密度预算的机器面（RSI-015，WARN 级）----------------
+# ---------------- --term-density：④B 密度预算的机器面（I-015，WARN 级）----------------
 #
 # 病理（jev 集）：三个名词系统（集中度/门槛/计费单位）全部先用后讲，④B 五条
 # 全检通过而普通观众一脸懵。中文术语机器分不出来——由评审员经 --terms 声明
@@ -803,7 +803,7 @@ def test_check_motion_unknown_verb_and_missing_layer(project):
 
 
 def test_shot_tag_in_visual_column_is_motion_silent(project):
-    """RSI-048：@shot 景别标注约定落画面列——check-motion 只读动效列，零干扰（parser 零改动回归钉）。"""
+    """I-048：@shot 景别标注约定落画面列——check-motion 只读动效列，零干扰（parser 零改动回归钉）。"""
     board = BOARD_MOTION.replace(
         "| 0-A | p0-01..02 | x |", "| 0-A | p0-01..02 | `@shot:CU` 单主体特写 |"
     )
@@ -823,7 +823,7 @@ def test_shot_tag_in_visual_column_is_motion_silent(project):
 
 
 def test_shot_tag_in_effect_column_gets_free_guardrail(project):
-    """RSI-048：@shot 误写动效列 → 「不在词表」WARN——免费护栏是预期行为，防未来被"修掉"。"""
+    """I-048：@shot 误写动效列 → 「不在词表」WARN——免费护栏是预期行为，防未来被"修掉"。"""
     board = BOARD_MOTION.replace(
         "| 1-A | p1-01..02 | x | `@stagger` 依次点亮 |",
         "| 1-A | p1-01..02 | x | `@shot:CU` `@stagger` 依次点亮 |",
@@ -877,7 +877,7 @@ def dup_lines(out: str) -> list[str]:
 
 
 def test_caption_duplication_fails(project):
-    """RSI-007：画面文字逐字复述口播 → FAIL（烧录字幕已逐句上屏，同屏两层重复）。
+    """I-007：画面文字逐字复述口播 → FAIL（烧录字幕已逐句上屏，同屏两层重复）。
 
     钉实测形态：整句照抄、去掉句首连接词的复述（覆盖率判据）、带发音标注的
     口播句（比对字幕面 text——build 期已剥标注，ttsText 不参与）、短于覆盖率
@@ -959,7 +959,7 @@ def test_caption_duplication_fails(project):
     ],
 )
 def test_caption_duplication_literal_shapes(project, sentence, scene_src):
-    """RSI-007 评审回归：场景代码的常见上屏写法都须被提取——此前多行 JSX 文本
+    """I-007 评审回归：场景代码的常见上屏写法都须被提取——此前多行 JSX 文本
     全漏，已合入的 jev 集因此残留 9 处复述而门报 0。"""
     write_board(project, DUP_BOARD)
     write_config(project, CFG_OK)
@@ -972,7 +972,7 @@ def test_caption_duplication_literal_shapes(project, sentence, scene_src):
 
 
 def test_caption_duplication_spares_keyword_anchors(project):
-    """RSI-007：关键词 / 数字 / 标签锚点、注释、跨幕回扣均不误伤——字幕只在该句
+    """I-007：关键词 / 数字 / 标签锚点、注释、跨幕回扣均不误伤——字幕只在该句
     播出时上屏，别幕引用同句不构成同屏两层。"""
     write_board(project, DUP_BOARD)
     write_config(project, CFG_OK)
@@ -994,7 +994,7 @@ def test_caption_duplication_spares_keyword_anchors(project):
 
 
 def test_caption_duplication_opt_out_needs_reason(project):
-    """RSI-007：刻意复述（章节标题卡、同幕跨镜回扣）以 `caption-dup-ok: <理由>`
+    """I-007：刻意复述（章节标题卡、同幕跨镜回扣）以 `caption-dup-ok: <理由>`
     逐处豁免——命中行或上一行注明，降为 WARN 留痕；无理由的标记不算豁免。"""
     write_board(project, DUP_BOARD)
     write_config(project, CFG_OK)
@@ -1016,10 +1016,10 @@ def test_caption_duplication_opt_out_needs_reason(project):
     assert len(dup_lines(out)) == 1, out
 
 
-# ---------------- --lang en：译稿门集（RSI-004）----------------
+# ---------------- --lang en：译稿门集（I-004）----------------
 #
 # fixture 的 zh narration.json 有 4 句（p0-01/02 · P0，p1-01/02 · P1），en 侧
-# 镜像同 id 集。锁期望值按 zh fixture 文本现算（与 build_narration.zh_digest
+# 镜像同 id 集。锁期望值按 zh fixture 文本现算（与 build_narration.sentence_digest
 # 同口径），不复制 digest 字面——口径唯一。
 
 EN_ITEMS_OK = [
@@ -1224,7 +1224,7 @@ def test_pre_tts_en_runs_text_gates_and_blocks_on_stale_lock(project):
 
 
 def test_caption_duplication_en_checks_english_subtitle_face(project):
-    """RSI-007 双语：en 版字幕是英文，`<L en>` 与英文字幕逐字相同同样叠层——en 门
+    """I-007 双语：en 版字幕是英文，`<L en>` 与英文字幕逐字相同同样叠层——en 门
     缺省执法、对英文字幕面比对；中文画面文字不与英文字幕互判。"""
     setup_en(project)
     write_scene(
@@ -1279,7 +1279,7 @@ def test_subtitle_width_skips_old_gen_subtitle(project):
     assert "门不适用，点名跳过" in out
 
 
-# ---------- theme 死字符串门（RSI-043） ----------
+# ---------- theme 死字符串门（I-043） ----------
 
 
 def test_quoted_theme_literal_fails(project):
@@ -1324,7 +1324,7 @@ def test_quoted_theme_comments_skipped(project):
     write_scene(
         project,
         "P1Card.tsx",
-        "// 原 '#0B0E13' 已收敛为 'theme.bgDeep'（RSI-043 判例）\n"
+        "// 原 '#0B0E13' 已收敛为 'theme.bgDeep'（I-043 判例）\n"
         "const card = {\n"
         "  background: theme.bgDeep,\n"
         "};\n"
@@ -1419,3 +1419,205 @@ def test_quoted_theme_same_line_dedup(project):
     assert rc == 1, out
     assert out.count("'theme.bgDeep'") == 1, out
     assert out.count("'theme.text'") == 1, out
+
+
+# -------- I-122：过期 manifest 不得在合成前拦下重配；全量 check 逐字保留 --------
+#
+# pre-TTS 门集复用 check_budget，把「manifest 与现稿一致」这道合成后才成立的不变式带进了
+# 合成前：改稿增删或改写句子后，重跑 tts（正是让两者重新一致的动作）被旧 manifest 拦下。
+# 修法是 pre-TTS 位对「相对现稿过期的 manifest」点名跳过实测口径并早退；估算口径、其余
+# 文本门与全量 check 的行为一字不变。下文的「新鲜」指 manifest 每句的送合成文本与
+# narration.json 逐句相同（Fixture 默认如此）。
+
+#: engine=edge 且无终声档锚点：I-034 的两个跳过分支都不触发，实测窗照常执法。
+CFG_EDGE_NARROW = (
+    "[narration]\ntarget_minutes = [0.0, 0.1]\nchars_per_min = 10000\n"
+    '[tts]\nengine = "edge"\n'
+)
+BOARD_WITH_ADDED = BOARD_OK.replace("| 1-A | p1-01..02 |", "| 1-A | p1-01..03 |")
+
+
+def test_manifest_drift_buckets_by_synthesized_text():
+    """纯函数三表：新增 / 多出 / 改写；比较键是送合成文本（ttsText 优先于 text）；句序不算。"""
+    import check_script
+
+    cur = [
+        {"id": "a", "text": "甲"},
+        {"id": "b", "text": "乙", "ttsText": "乙<行|HANG2>"},
+        {"id": "c", "text": "丙"},
+    ]
+    old = [
+        {"id": "a", "text": "甲"},
+        {"id": "b", "text": "乙"},
+        {"id": "d", "text": "丁"},
+    ]
+    assert check_script.manifest_drift(old, cur) == (["c"], ["d"], ["b"])
+    same = [dict(i) for i in cur]
+    assert check_script.manifest_drift(same, cur) == ([], [], [])
+    reordered = [dict(cur[2]), dict(cur[0]), dict(cur[1])]
+    assert check_script.manifest_drift(reordered, cur) == ([], [], [])
+
+
+def test_pre_tts_passes_on_stale_manifest_after_add(project):
+    """I-122 核心钉子：改稿新增一句、manifest 仍是四句——合成前门放行，跳过必须点名。"""
+    write_config(project, CFG_OK)
+    edit_narration(project, lambda items: items.append(dict(ADDED_SENTENCE)))
+    rc, out = run_check(project, "--pre-tts")
+    assert rc == 0, out
+    assert (
+        "实测口径：跳过——manifest 相对现稿已过期（新增 1 / 删除 0 / 改写 0 句）" in out
+    )
+    assert "未重跑 tts" not in out
+
+
+def test_pre_tts_passes_on_stale_manifest_after_delete(project):
+    """改稿删一句（条目标题「增删或改写」的第二种形态）：manifest 多出的一句同样只算过期，
+    合成前放行并点名删除数——早退条件漏掉「manifest 多出」这一表时本例露头。"""
+    write_config(project, CFG_EDGE_NARROW)
+    edit_narration(project, lambda items: items.pop(3))
+    rc, out = run_check(project, "--pre-tts")
+    assert rc == 0, out
+    assert "过期（新增 0 / 删除 1 / 改写 0 句）" in out
+    assert "超预算" not in out
+
+
+def test_pre_tts_skips_measured_window_on_stale_manifest(project):
+    """旧 manifest 的实测时长超窗也不得在合成前拦：改稿常因超窗而改。"""
+    write_config(project, CFG_EDGE_NARROW)
+    edit_narration(project, lambda items: items.append(dict(ADDED_SENTENCE)))
+    rc, out = run_check(project, "--pre-tts")
+    assert rc == 0, out
+    assert "超预算" not in out
+    assert "过期" in out
+
+
+def test_pre_tts_passes_when_only_wording_changed(project):
+    """同 id 只改措辞（最常见的改稿）：manifest 同样过期，不得拿旧时长执法实测窗。"""
+    write_config(project, CFG_EDGE_NARROW)
+    edit_narration(
+        project, lambda items: items[3].update(text="第二幕第二句改了措辞，短了一些。")
+    )
+    rc, out = run_check(project, "--pre-tts")
+    assert rc == 0, out
+    assert "过期" in out and "改写 1" in out
+
+
+def test_pre_tts_still_enforces_measured_window_on_fresh_manifest(project):
+    """对照：manifest 与现稿一致（如 --force 重配）时实测窗照常执法——过期跳过不是免死金牌。"""
+    write_config(project, CFG_EDGE_NARROW)
+    rc, out = run_check(project, "--pre-tts")
+    assert rc == 1
+    assert "实测时长" in out and "过期" not in out
+
+
+def test_pre_tts_still_enforces_estimate_over_budget_with_stale_manifest(project):
+    """对照：估算口径在过期分支之前执法，改稿把稿子写长了照样在合成前拦。"""
+    write_config(
+        project, "[narration]\ntarget_minutes = [0.0, 0.01]\nchars_per_min = 280\n"
+    )
+    edit_narration(project, lambda items: items.append(dict(ADDED_SENTENCE)))
+    rc, out = run_check(project, "--pre-tts")
+    assert rc == 1
+    assert "估算时长" in out
+
+
+def test_full_check_still_fails_on_stale_manifest(project):
+    """合成后的不变式留在全量 check：改稿未重配 ⇒ FAIL，并点名修法（重跑 tts）。"""
+    write_board(project, BOARD_WITH_ADDED)
+    write_config(project, CFG_OK)
+    edit_narration(project, lambda items: items.append(dict(ADDED_SENTENCE)))
+    rc, out = run_check(project)
+    assert rc == 1
+    assert "句 id 集不一致" in out and "未重跑 tts" in out
+    assert "过期" not in out
+
+
+def test_full_check_still_enforces_measured_window_on_stale_manifest(project):
+    """全量 check 对过期 manifest 的实测窗照常执法（渲染前不得带旧时长放行）。"""
+    write_board(project, BOARD_WITH_ADDED)
+    write_config(project, CFG_EDGE_NARROW)
+    edit_narration(project, lambda items: items.append(dict(ADDED_SENTENCE)))
+    rc, out = run_check(project)
+    assert rc == 1
+    assert "实测时长" in out and "句 id 集不一致" in out
+
+
+def test_full_check_tolerates_manifest_row_without_text(project):
+    """对照：全量 check 不计算过期面。manifest 行缺 text 字段（仓内三个写入者都会写，非现实
+    形态）时，全量 check 照常执法而不是报 KeyError——过期面只在 pre-TTS 位计算，全量
+    check 的行为才与改动前逐字相同。"""
+    import json
+
+    mpath = project / "video" / "public" / "audio" / "manifest.json"
+    rows = json.loads(mpath.read_text(encoding="utf-8"))
+    rows[0].pop("text")
+    mpath.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+    write_board(project, BOARD_OK)
+    write_config(project, CFG_OK)
+    rc, out = run_check(project)
+    assert rc == 0 and "KeyError" not in out, out
+
+
+EN_ADDED = {"id": "p1-03", "scene": "P1", "text": "One more sentence after the edit."}
+
+
+def _write_en_manifest(root: Path, items: list[dict]) -> None:
+    """上一版 en 配音 manifest：每句原样加 durationSec（tts.py 的行形态）。"""
+    d = root / "video" / "public" / "audio" / "en"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "manifest.json").write_text(
+        json.dumps([{**i, "durationSec": 2.5} for i in items], ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+
+def _setup_en_stale(project: Path, items: list[dict], toml: str = CFG_EN) -> None:
+    """setup_en 的增句变体：仓内 fresh_lock 按固定四句的 EN_ITEMS_OK 取译句，zh 先增句会
+    KeyError（'p1-03'），故锁按传入的 items 与现主稿现算。"""
+    zh = json.loads((project / "script" / "narration.json").read_text(encoding="utf-8"))
+    lock = {
+        z["id"]: {"zh": _zh_digest(z["text"]), "en": _zh_digest(e["text"])}
+        for z, e in zip(zh, items, strict=True)
+    }
+    setup_en(project, items, lock=lock, toml=toml)
+
+
+def test_pre_tts_en_passes_on_stale_manifest(project):
+    """en 路径与 zh 同一调用点：zh / en 同步增句后 --pre-tts --lang en 放行并点名过期。"""
+    edit_narration(project, lambda items: items.append(dict(ADDED_SENTENCE)))
+    _write_en_manifest(project, EN_ITEMS_OK)
+    _setup_en_stale(project, EN_ITEMS_OK + [dict(EN_ADDED)])
+    rc, out = run_check(project, "--pre-tts", "--lang", "en")
+    assert rc == 0, out
+    assert "过期" in out and "新增 1" in out
+
+
+def test_pre_tts_en_skips_measured_window_on_reword_only(project):
+    """en 仅改措辞（句 id 不变）+ 窄 en 窗：不得拿旧 en manifest 的时长拦。"""
+    toml = CFG_EN.replace("words_per_min = 150", "words_per_min = 100000").replace(
+        "[narration.en]\ntarget_minutes = [0.0, 99.0]",
+        "[narration.en]\ntarget_minutes = [0.0, 0.1]",
+    )
+    reworded = [dict(i) for i in EN_ITEMS_OK]
+    reworded[3]["text"] = "A reworded closing line."
+    _write_en_manifest(project, EN_ITEMS_OK)
+    _setup_en_stale(project, reworded, toml)
+    rc, out = run_check(project, "--pre-tts", "--lang", "en")
+    assert rc == 0, out
+    assert "过期" in out and "改写 1" in out and "超预算" not in out
+
+
+def test_pre_tts_upgrade_midstate_still_skips_measured_window(project):
+    """I-034 在 pre-TTS 位的钉子：升档中间态（零改稿换引擎）的点名跳过不被过期分支遮蔽。"""
+    write_config(
+        project,
+        "[narration]\ntarget_minutes = [0.0, 0.1]\nchars_per_min = 10000\n"
+        '[tts]\nengine = "indextts"\nref = "voices/me-bright.wav"\n'
+        'ref_sha1 = "54b699cce97f"\nstyle = "story"\n',
+    )
+    (project / "video/public/audio/.engine").write_text(
+        "edge|zh-CN-YunxiNeural|+4%\n", encoding="utf-8"
+    )
+    rc, out = run_check(project, "--pre-tts")
+    assert rc == 0, out
+    assert "升档重配未完成" in out and "过期" not in out

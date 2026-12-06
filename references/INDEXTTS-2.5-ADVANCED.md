@@ -55,9 +55,9 @@
 
 ### 2.1 中文归一化链路（wetext，不是 NeMo）
 
-![IndexTTS 逐句合成流程：narration.md 逐字稿经 build_narration.py 派生 text／ttsText、tts.py tts_text() 标点规整后 POST /synthesize 送入上游，在 infer_v2_5.py 内按 :699 lang_prefix、:701 clean_pattern、:703-707 归一化分支（zh 走 wetext TextNormalizer）、:711 全局小写、:714 发音标注展开为 SPECIAL_TOKEN、:719 按 118 token 预算分段、:723 tiktoken 编码的固定顺序流转，最终进入 T2S 自回归产出语义码。](https://github.com/ThreeFish-AI/negentropy/blob/master/docs/assets/architecture/apps/indextts--synthesis-flow-dark.png)
+![IndexTTS 逐句合成流程：narration.md 逐字稿经 build_narration.py 派生 text／ttsText、tts.py tts_text() 标点规整后 POST /synthesize 送入上游，在 infer_v2_5.py 内按 :699 lang_prefix、:701 clean_pattern、:703-707 归一化分支（zh 走 wetext TextNormalizer）、:711 全局小写、:714 发音标注展开为 SPECIAL_TOKEN、:719 按 118 token 预算分段、:723 tiktoken 编码的固定顺序流转，最终进入 T2S 自回归产出语义码。](../docs/diagrams/indextts--synthesis-flow/indextts--synthesis-flow-dark.png)
 
-> 图源（可 diff 文本，存于源仓）：[`indextts--synthesis-flow.mmd`](https://github.com/ThreeFish-AI/negentropy/blob/master/docs/assets/mermaid/apps/indextts--synthesis-flow.mmd) · 交互版（下载到本地打开）：[`indextts--synthesis-flow.html`](https://github.com/ThreeFish-AI/negentropy/blob/master/docs/assets/architecture/apps/indextts--synthesis-flow.html)
+> 图源（可 diff 文本）：[`indextts--synthesis-flow.mmd`](../docs/diagrams/indextts--synthesis-flow/indextts--synthesis-flow.mmd) · 交互版（下载到本地打开）：[`indextts--synthesis-flow.html`](../docs/diagrams/indextts--synthesis-flow/indextts--synthesis-flow.html)
 
 三条容易踩空的事实：
 
@@ -168,9 +168,9 @@
 
 ### 3.1 融合公式与 alpha 的物理含义
 
-![IndexTTS-2.5 中一条 12 秒参考音频分出 CAMPPlus 风格、w2v-BERT L17 语义、log-mel 前缀三路信号：风格向量既作余弦最近邻查询从 73 行情感原型库挑出「最像你」的原型行、又经 spk_emb_proj 投影成为 conds_latent 基底；语义嵌入作为 E_self 基底参与 emovec 加权融合，融合结果与音色投影在同一 1280 维槽位相加后驱动 T2S 自回归与 25 步 CFM 扩散。](https://github.com/ThreeFish-AI/negentropy/blob/master/docs/assets/architecture/apps/indextts--reference-audio-dark.png)
+![IndexTTS-2.5 中一条 12 秒参考音频分出 CAMPPlus 风格、w2v-BERT L17 语义、log-mel 前缀三路信号：风格向量既作余弦最近邻查询从 73 行情感原型库挑出「最像你」的原型行、又经 spk_emb_proj 投影成为 conds_latent 基底；语义嵌入作为 E_self 基底参与 emovec 加权融合，融合结果与音色投影在同一 1280 维槽位相加后驱动 T2S 自回归与 25 步 CFM 扩散。](../docs/diagrams/indextts--reference-audio/indextts--reference-audio-dark.png)
 
-> 图源（可 diff 文本，存于源仓）：[`indextts--reference-audio.mmd`](https://github.com/ThreeFish-AI/negentropy/blob/master/docs/assets/mermaid/apps/indextts--reference-audio.mmd) · 交互版（下载到本地打开）：[`indextts--reference-audio.html`](https://github.com/ThreeFish-AI/negentropy/blob/master/docs/assets/architecture/apps/indextts--reference-audio.html)
+> 图源（可 diff 文本）：[`indextts--reference-audio.mmd`](../docs/diagrams/indextts--reference-audio/indextts--reference-audio.mmd) · 交互版（下载到本地打开）：[`indextts--reference-audio.html`](../docs/diagrams/indextts--reference-audio/indextts--reference-audio.html)
 
 `emovec = Σ(wᵢ·Bᵢ) + (1 − Σwᵢ)·E_self`（`:766-767`），其中 `wᵢ` 是 alpha 缩放后的分量。
 把它写成 `Σ(wᵢ°·α)·Bᵢ + (1 − α·Σwᵢ°)·E_self` 就能看清：
@@ -588,8 +588,8 @@ s2mel 权重截至 2026-08-20 未公开发布。
 §6.4–6.5 解决的是**耗时**可测量性。**内容**侧是另一回事，且结论更省钱：
 
 **前提**：固定 `--seed` 后音频内容是确定性的——同参数两次合成 sha256 逐字节相同（本轮实测，
-与路线图 #3 一致；机制是 `tts_server.py:343-347` 每次 infer 前 `set_seed`、`:357`
-`use_random=False`）。热节流污染耗时，**不污染采样轨迹**。⇒ **内容指标的 A/B 不需要 75 s
+与路线图 #3 一致；机制是 vibe-tts 仓 `vibe_tts_server.py` 的 `_infer_sync` 每次 infer 前
+`set_seed`、同函数内 `use_random=False`）。热节流污染耗时，**不污染采样轨迹**。⇒ **内容指标的 A/B 不需要 75 s
 冷却、不需要交替顺序**，可以连续跑完。这把一轮 35 次合成的预算从数小时压到约 18 分钟。
 
 **但确定性 ≠ 低方差**。种子换一条（`--seed-offset 1`）就是另一条 take，而 take 间的韵律
@@ -640,7 +640,7 @@ TensorRT-LLM）。仓库内**无 vLLM 后端**，README 只给外链 recipe。
 **风险收益不对称，明确不做**。旁证：4090 上 2.5 的 bf16（0.2065）本身就不比 fp32（0.2060）快
 ——说明 2.5 架构里已经没有对低精度友好的 compute-bound 块了。
 
-### 6.8 MPS 内存水位线与进程上限（RSI-017，2026-09-28）
+### 6.8 MPS 内存水位线与进程上限（I-017，2026-09-28）
 
 **为什么 24 GB 机器会被吃满卡顿**——三层事实（本机实测 + torch 2.8.0 源码/二进制取证）：
 
@@ -652,7 +652,7 @@ TensorRT-LLM）。仓库内**无 vLLM 后端**，README 只给外链 recipe。
    "MPS backend out of memory (…)" 报错的尾句即是：*"Use
    PYTORCH_MPS_HIGH_WATERMARK_RATIO=0.0 to disable upper limit for memory allocations
    (may cause system failure)"*（libtorch 二进制实串）；但默认水位高于物理内存，系统
-   换页先于水位 OOM，故表现为卡顿而非报错）。tts_server.py finally 注释与
+   换页先于水位 OOM，故表现为卡顿而非报错）。vibe-tts 仓 vibe_tts_server.py 的 finally 注释与
    VOICE-CLONING §七 记录的「~40 分钟击穿 30 GiB」即此水位线，非巧合而是
    1.7×recommended 的必然；
 3. 上游 indextts 全仓**无任何** MPS 内存限制（`set_per_process_memory_fraction` 0 命中；
