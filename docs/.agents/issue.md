@@ -1,6 +1,6 @@
 # Issue ledger（RSI 回路的登记面）
 
-本仓缺陷与改进的唯一登记处，由 [RSI.md](../../RSI.md) 回路消费。编号 `I-001` 起三位递增——**刻意不用 `ISSUE-` 前缀**：本仓正文里的 ISSUE-162/170/175/188 等全部指向上游 [negentropy 的台账](https://github.com/ThreeFish-AI/negentropy/blob/master/docs/.agents/issue.md)，本地复用前缀必然混淆；引用上游教训一律写全 URL，不裸写编号。
+本仓缺陷与改进的唯一登记处，由 [RSI.md](../../RSI.md) 回路消费。编号 `I-001` 起三位递增——**刻意不用 `ISSUE-` 前缀**：本仓正文里的 ISSUE-162/170/175/188 等全部指向上游 [negentropy 的台账](https://github.com/ThreeFish-AI/maxwell/blob/main/docs/.agents/issue.md)，本地复用前缀必然混淆；引用上游教训一律写全 URL，不裸写编号。
 
 纪律：
 
@@ -151,6 +151,12 @@
 | I-144 | 后期提速链收编：atempo 整体提速 tempo_audio 入仓与 tts 恢复 raw 提示 | ✅ 已完成 | 2026-12-04 | [详情](#I-144) |
 | I-145 | ④ Fixture 答案键没有「期望 ANALOGY」槽位，比喻句的正确判级只能记成漏检或误报 | 🔄 进行中 | — | [详情](#I-145) |
 | I-146 | 视频引擎双引擎审计：两条触发器均未触发，推荐 Remotion 默认、HyperFrames 按系列 opt-in | 🔄 进行中 | — | [详情](#I-146) |
+| I-147 | 两处该停给用户看的地方没人拦，改由脚本拦：文案没点头不配音，草渲没点头不终渲 | 🔄 进行中 | — | [详情](#I-147) |
+| I-148 | 没写画面要先找信源里的原理图、看懂后重做成动图 | 🔄 进行中 | — | [详情](#I-148) |
+| I-149 | 05 缺两条用词检查：不用生造词、黑话和方言，一样东西全片一个叫法 | 🔄 进行中 | — | [详情](#I-149) |
+| I-150 | 视频骨架的锁文件带着 1 条严重、5 条高危漏洞，新建的每一集都装上 | 🔄 进行中 | — | [详情](#I-150) |
+| I-151 | 提速脚本遇到坏 mp3 抛 20 多行 traceback，看不出是哪一句 | 🔄 进行中 | — | [详情](#I-151) |
+| I-152 | 提速脚本六处行为没有测试盯着，改坏了没人知道 | 🔄 进行中 | — | [详情](#I-152) |
 
 ---
 
@@ -259,7 +265,7 @@
 
 **后续防范**：画面文字只放字幕给不了的信息（关键词 / 数字 / 标签 / 结构）；金句卡若必须存在，与口播措辞拉开（口播完整句、画面关键词）。评审回归（2026-09-24）三条经验：① 源码扫描门的红绿对照必须覆盖该源码的**主流写法**（这里是 JSX 文本独占一行），只拿单行构造样例验证，「修复后 0」会是假绿；② 正则提取成对定界符时不能设长度下限，否则短匹配失败后错位配对会吞掉后文（`at('p0-01')` 后的正文）；③ FAIL 级判据须贴合缺陷的物理条件（同屏）：别幕回扣与注释都不构成两层重复，误报会逼人绕门。
 
-**同类问题影响**：negentropy 13 集有存量（合计 85 处，见复现），均为已发布成片，本 PR 不改其内容。本门缺省执法后，这些集在 `pipeline.py check` / `all` 上会红，重渲前必须先修（或逐处以 `caption-dup-ok` 说明）。jev 集（发现集）的 9 处已于 [negentropy#1173](https://github.com/ThreeFish-AI/negentropy/pull/1173) 处理（2026-09-24）：改为关键词锚点、复述门 FAIL 0、重渲并交付 v3（内容侧记录见 negentropy ISSUE-199）；余 12 集 76 处待各自重渲前处理。
+**同类问题影响**：negentropy 13 集有存量（合计 85 处，见复现），均为已发布成片，本 PR 不改其内容。本门缺省执法后，这些集在 `pipeline.py check` / `all` 上会红，重渲前必须先修（或逐处以 `caption-dup-ok` 说明）。jev 集（发现集）的 9 处已于 negentropy 的 PR #1173 处理（2026-09-24）：改为关键词锚点、复述门 FAIL 0、重渲并交付 v3（内容侧记录见 [negentropy ISSUE-199](https://github.com/ThreeFish-AI/maxwell/blob/main/docs/.agents/issue.md#I-199)）；余 12 集 76 处待各自重渲前处理。
 
 <a id="I-008"></a>
 ## I-008：Skill 不合 Agent Skills 规范：frontmatter 被官方校验器拒收，路由壳缺渐进披露与条件加载，速查门列漂移
@@ -297,7 +303,7 @@
 
 **后续防范**：兼容义务以「显式决策 + 台账 + 版本号」为界——新增任何兼容读/回退/别名前，先问「删除它的 major 版本在哪」，无删除计划就不许加。skeleton 登记表只登记「当前合法偏离」，别仓集名不得进本仓模板。skill 仓不携带任何指向具体内容工作区的名字（系列 id、集 slug、仓名）。评审回归（2026-09-25）：文件号互换只改了带路径的链接，漏了三类写法——裸编号散文（RSI.md G2「不重述 06 机制与红线」、test_docs_paths 注释「06 规格」）、带新前缀但编号未换的 `references/05→06`、研究文档里的 `skills/06` 简写（4 处）；另有同一版本内 I-008 的 CHANGELOG 条目仍写「软链禁删 / 零改动可用 / 错位不变 / 不变量 16」，与 Breaking 节矛盾。现已全部改正。研究文档已纳入 `test_no_legacy_layout_paths` 受检面（`skills/NN` 简写入拦）。裸编号散文无法泛化检测（会与时间、序号误撞），今后改编号须对旧编号全仓 grep，并按上下文语义逐处判定。未发版的条目在发版前要改写到终态，被同版推翻的子句不得留在发布说明里。二次评审（2026-09-25）：包装器探测标记改为 `<c>/scripts/pipeline.py` 后与工作区根布局同形（`--init-workspace` 生成 `$W/scripts/pipeline.py`），`TO_VIDEO_HOME` 误指工作区时工作区包装器把自己认成 skill 入口、无界自递归（沙箱 3 秒串起 42 个子进程），分集包装器则去跑不存在的 `$W/scripts/tts.py`；旧标记 `pipeline/scripts` 不与任何工作区布局相撞，故为本次迁移引入。五份包装器命中判据加 `SKILL.md` 哨兵（与 `paths.SKILL_MARKER` 同口径），`test_home_pointing_at_workspace_falls_through` 五形态参数化执法（进程组超时整组 kill，旧实现下 5 条全红），A1 修复口径同步；negentropy 侧 ISSUE-200 的 A1 须同步此条件。教训：改探测标记时，须对照「可能被误指的目录」（工作区、分集、skill 旧版）的真实布局逐一核对是否同形，标记要取对方结构上不可能有的文件。三次评审（2026-09-25）：09 规格的字体重启触发器指针由 `pipeline/README「字体可复现性」`机械改写为 `references/PIPELINE.md「字体可复现性」`，但该事实条一直在 07 规格（main 上的旧指针即已悬空），同批 Subtitle.tsx 的同一指针却已改对；已改为指向 07 的可跳转链接，新增 `test_pipeline_section_refs_resolve`：`PIPELINE.md …「节名」` 形态的指针须命中 PIPELINE.md 真实标题（旧文案下红、点名 09:33）。教训：搬迁时改写的是「文件名」，节名是否仍在目标文件要单独核对；链接可达门只验文件、不验节名。
 
-**同类问题影响**：本仓 CHANGELOG/issue 台账中的历史叙述按记录保留，未随兼容面删除。破坏面与未兼容旧功能清单已同步登记到 negentropy 侧（[ISSUE-200](https://github.com/ThreeFish-AI/negentropy/pull/1174)，PR [#1174](https://github.com/ThreeFish-AI/negentropy/pull/1174)，2026-09-25），待其适配后逐项验证关闭：
+**同类问题影响**：本仓 CHANGELOG/issue 台账中的历史叙述按记录保留，未随兼容面删除。破坏面与未兼容旧功能清单已同步登记到 negentropy 侧（[ISSUE-200](https://github.com/ThreeFish-AI/maxwell/blob/main/docs/.agents/issue.md#I-200)，PR #1174，2026-09-25），待其适配后逐项验证关闭：
 
 **A. negentropy（apps/negentropy-influence，14 集）破坏面——按 2.0.0 CHANGELOG 自适配步骤完成后逐项验证**
 
@@ -387,7 +393,7 @@
 
 **表因**：jev-decision-model-video v1（negentropy `37692b45d`）终渲后发现全片 26 处「行(háng)」被 TTS 读成 xíng（修复提交 `8974c2f3f` 标 27 处 HANG2：26 处 v1 位置 + 1 处 v2 改写新增句）——`check_script.py --pron-candidates` 是非门报告（exit 恒 0），`POLYPHONE_CANDIDATES` 仅按「字符在场」列两种候选读音、不做上下文消歧，全片零拦截；PRON-GLOSSARY 台账仅 1 条已确认记录（英文专名 Context），03 规格的纪律是「确认读错才回填台账」——纯被动、无预防，系统性读错只能等终渲后的人耳。
 
-**复现（修复前）**：对含 `每一行都要重新算。` 的最小工程跑 `check_script.py --pron-candidates` → 输出仅「银行/一行代码 háng · 行走/运行 xíng → 若听出错读：`<行|HANG2>` / `<行|XING2>`」，exit 0。真实语料对拍：把 jev 集 v2 稿（negentropy `8974c2f3f`，分支 ThreeFish-AI/jev-video-remake，经 [negentropy#1176](https://github.com/ThreeFish-AI/negentropy/pull/1176) 合入 feature/1.x.x 于 `57987b28b`；27 处 `<行|HANG2>` + 1 处 `<行|XING2>`）剥掉标注模拟 v1——语义规则表在这份语料上命中 27 处 HANG2，与专家标注集逐句对应；对真 v1（`37692b45d`，未标注）直接命中 26 处，除 v2 改写新增句 p0-20 外逐一对应。全 14 集存量对拍（negentropy feature/1.x.x@`95f5a532e`）51 处命中、全部 HANG2，以「一行+量词」（一行日志/一行字）与「行业」语境为主，每集 ≤9 处（origin@`57987b28b` 已漂移为 15 集 58 处）。
+**复现（修复前）**：对含 `每一行都要重新算。` 的最小工程跑 `check_script.py --pron-candidates` → 输出仅「银行/一行代码 háng · 行走/运行 xíng → 若听出错读：`<行|HANG2>` / `<行|XING2>`」，exit 0。真实语料对拍：把 jev 集 v2 稿（negentropy `8974c2f3f`，分支 ThreeFish-AI/jev-video-remake，经 negentropy 的 PR #1176 合入 feature/1.x.x 于 `57987b28b`；27 处 `<行|HANG2>` + 1 处 `<行|XING2>`）剥掉标注模拟 v1——语义规则表在这份语料上命中 27 处 HANG2，与专家标注集逐句对应；对真 v1（`37692b45d`，未标注）直接命中 26 处，除 v2 改写新增句 p0-20 外逐一对应。全 14 集存量对拍（negentropy feature/1.x.x@`95f5a532e`）51 处命中、全部 HANG2，以「一行+量词」（一行日志/一行字）与「行业」语境为主，每集 ≤9 处（origin@`57987b28b` 已漂移为 15 集 58 处）。
 
 **根因**：① `pron_marks.py` 的候选表是纯「字符存在→列双候选」报告；② `check_script.py` 的 pron-candidates 子命令 exit 恒 0，不参与任何门禁；③ 03 规格发音标注节的纪律只写了「确认读错才回填台账」，没有区分「字典级确定读音的高危面」与「歧义候选面」——前者的标注时机应是写稿阶段而非事后；④ 台账作为唯一证据入口没有反哺机制的通道。
 
@@ -457,7 +463,7 @@
 <a id="I-018"></a>
 ## I-018：archify 建图产物三重静默缺陷，录制前置校验缺位
 
-**表因**：上游五集系列重制（[negentropy ISSUE-201](https://github.com/ThreeFish-AI/negentropy/blob/master/docs/.agents/issue.md)，2026-10-02）四起同类：①ep4 两图建图产物缺 guided-views 嵌入——全局 archify CLI 3.0.0 删除了该模块，用全局 CLI 的产物天然无嵌入，录制空转不报错；②ep2 三图漏 `claude-code--` 前缀（html_pattern 失配，dry-run 有报但在建图完成数小时后）；③ep1 四图漏 sidecar type（图型多样性门晚期才红）；④两图 sidecar type=state 被录制器 argparse choices 拒绝、退出码 2——archify 出图词汇含 state 而录制器词表不含，规格与录制器词表不一致是机制内矛盾。
+**表因**：上游五集系列重制（[negentropy ISSUE-201](https://github.com/ThreeFish-AI/maxwell/blob/main/docs/.agents/issue.md#I-201)，2026-10-02）四起同类：①ep4 两图建图产物缺 guided-views 嵌入——全局 archify CLI 3.0.0 删除了该模块，用全局 CLI 的产物天然无嵌入，录制空转不报错；②ep2 三图漏 `claude-code--` 前缀（html_pattern 失配，dry-run 有报但在建图完成数小时后）；③ep1 四图漏 sidecar type（图型多样性门晚期才红）；④两图 sidecar type=state 被录制器 argparse choices 拒绝、退出码 2——archify 出图词汇含 state 而录制器词表不含，规格与录制器词表不一致是机制内矛盾。
 
 **根因**：`record_archify_all.py` 的 `--dry-run` 只校验「views/ slug → HTML 文件存在」映射，不校验 HTML 内 guided-views 数据非空、不校验 sidecar type 合法性——三重缺陷全部拖到录制中段（或更晚的覆盖门）才暴露，而录制是整链路最贵的一步。
 
@@ -476,7 +482,7 @@
 <a id="I-019"></a>
 ## I-019：@remotion/lottie 在 headless ANGLE 渲染确定性挂死，边界无文档
 
-**表因**：上游 [negentropy ISSUE-202](https://github.com/ThreeFish-AI/negentropy/blob/master/docs/.agents/issue.md)（2026-10-02）：ep4 草渲五连崩（Target closed / 静默死，崩点漂移 10170/13727/1199/3339 + swap 耗尽 38GB 表象），ep5 同款两崩。
+**表因**：上游 [negentropy ISSUE-202](https://github.com/ThreeFish-AI/maxwell/blob/main/docs/.agents/issue.md#I-202)（2026-10-02）：ep4 草渲五连崩（Target closed / 静默死，崩点漂移 10170/13727/1199/3339 + swap 耗尽 38GB 表象），ep5 同款两崩。
 
 **根因**：`LottieEmphasis`（fetch + delayRender + @remotion/lottie）在 chrome-headless-shell + ANGLE 后端下对**特定 JSON** 初始化挂死，`Waiting for Lottie animation to load` 的 delayRender 永不解除；结构等价的另一 JSON 同环境可用（plug-pulse 实测）——按资产触发、非全量失效。本仓侧缺陷：该渲染确定性边界无任何文档，新 Lottie 资产入片没有冒烟关口；排障侧也没有「随机崩 vs 确定性崩点」的分诊方法论（上游三试浪费：降并发 / 换机器 / 清缓存后才定位）。
 
@@ -491,7 +497,7 @@
 <a id="I-020"></a>
 ## I-020：场景渲染内容为空无门可拦：108 秒纯黑+字幕段靠人工事故后发现
 
-**表因**：五集系列重制 ep4（上游 negentropy 分支 ThreeFish-AI/learn-claude-code-5-episode-revamp，ep4 交付 commit `a783411f2`；上游台账 https://github.com/ThreeFish-AI/negentropy/blob/master/docs/.agents/issue.md ），场景分片并行代理在文件头声称「另一半场由另一文件承担」但该文件不存在——`check_script --check-scenes` 查句覆盖与场景互比，不查场景渲染内容是否为空；成片草渲后 52.8s/55.5s 两段仅字幕无画面，集成期人工发现。`qa_frames --check` 判据族（黑帧/重复帧/安全区/字幕带）无「连续纯底色段」：帧均值被字幕带抬高（事故帧 ≈0.106 > 黑帧阈值 0.02，黑帧门放行），相邻采样帧字幕文本不同、16×16 指纹也不同（冻帧门放行）。
+**表因**：五集系列重制 ep4（上游 negentropy 分支 ThreeFish-AI/learn-claude-code-5-episode-revamp，ep4 交付 commit `a783411f2`；上游台账 https://github.com/ThreeFish-AI/maxwell/blob/main/docs/.agents/issue.md ），场景分片并行代理在文件头声称「另一半场由另一文件承担」但该文件不存在——`check_script --check-scenes` 查句覆盖与场景互比，不查场景渲染内容是否为空；成片草渲后 52.8s/55.5s 两段仅字幕无画面，集成期人工发现。`qa_frames --check` 判据族（黑帧/重复帧/安全区/字幕带）无「连续纯底色段」：帧均值被字幕带抬高（事故帧 ≈0.106 > 黑帧阈值 0.02，黑帧门放行），相邻采样帧字幕文本不同、16×16 指纹也不同（冻帧门放行）。
 
 **根因**：`--check` 的判据都是**帧内**判据，无跨帧时序判据（「连续 N 秒画面区近黑但字幕带在场」）；「画面有没有内容」从未进入自动体检判据族，只能靠人工全片目检兜底。
 
@@ -955,7 +961,7 @@
 <a id="I-050"></a>
 ## I-050：check_series 规则1 只扫 narration.md，组件口播字面量（NARRATION/SUBS）是顺序词执法盲区
 
-**表因**（2026-10-08，上游 ISSUE-208 回流）：Claude Code 系列片头组件 `series-intro.tsx` 的 NARRATION/SUBS 字面量口播首词「本系列视频」违反系列禁词表（顺序词），`check_series.py` 规则1 全绿漏放行——该组件在 `video/src/components/` 而非 `scenes/`，连规则 7 的 AUDIENCE_GLOBS 都不覆盖；靠 2026-10-07 评审轮人工按禁词表核对才发现，收口须重配音（take 18.08s）并按新静音带全量重排 T 表（上游修复 commit 595b8bfdf）。上游台账：<https://github.com/ThreeFish-AI/negentropy/blob/28eb49ee98251a1853fe5803e0414b9a47591d27/docs/.agents/issue.md#I-208>（钉 commit；原分支 ThreeFish-AI/claude-code-video-opening 已随上游合并删除，条目合入后由 ISSUE-208 重编号为 I-208）。
+**表因**（2026-10-08，上游 ISSUE-208 回流）：Claude Code 系列片头组件 `series-intro.tsx` 的 NARRATION/SUBS 字面量口播首词「本系列视频」违反系列禁词表（顺序词），`check_series.py` 规则1 全绿漏放行——该组件在 `video/src/components/` 而非 `scenes/`，连规则 7 的 AUDIENCE_GLOBS 都不覆盖；靠 2026-10-07 评审轮人工按禁词表核对才发现，收口须重配音（take 18.08s）并按新静音带全量重排 T 表（上游修复 commit 595b8bfdf）。上游台账：<https://github.com/ThreeFish-AI/maxwell/blob/c7e59d5e35bc4430c535d944cf988fa1b2f26ee3/docs/.agents/issue.md#I-208>（钉 commit；原分支 ThreeFish-AI/claude-code-video-opening 已随上游合并删除，条目合入后由 ISSUE-208 重编号为 I-208）。
 
 **根因**：规则1 的受检面枚举只含 narration.md / narration.en.md，而系列片头口播是独立音轨资产、设计上**不入** narration SSOT——narration 扫描对它结构性失明。「口播永不出现顺序词」的不变量覆盖一切口播面，受检面枚举却漏了组件字面量这一承载形态（机制纵容了它）。
 
@@ -976,7 +982,7 @@
 
 **定性**：非阻断改进（知识融入·攒批启动；零 parser/frozen/机器门改动）。
 
-**处理方式**：[PR #42](https://github.com/ThreeFish-AI/vibe-video/pull/42)（commit 3e08878，分支 ThreeFish-AI/rsi-050-series-intro-knowledge-batch）。新建 [references/SERIES-INTRO.md](../../references/SERIES-INTRO.md)（资产层 SSOT，五节 ≤55 行：资产形态契约——独立音轨 gitignored/不入 narration SSOT 且显式声明这不是不变量 2 的例外而是系列级资产与分集 narration 并行/leadInSec 仍读 timing.json 的时序归属/五集同构 seeded 复制与逐集差异全数据驱动；静音带实测 T 表方法论——三阈值一致口径/起播偏移/词首非对称吸收/顿号间隙实测优先/改稿重测只改 T 表/重排后三处派生注释穷举对账且先排 T 后改注；改稿五同步检查单；双语 drift 登记范式；口播容器命名约定——文档执法互锚）。**评审订正**（2026-10-08，PR #42 评审）：①点火口径声明片头例外——片头点火是反应式脉冲（词首实测后 +4 帧触发），区别于 DIRECTING-CRAFT §5.1 正片预判式入场，不外推正片，M-005 同步收窄并指向 DC §5.1；②seeded 组件内偏离写组件头注、不进 `[[skeleton.drift]]`（该面只收受门档位路径，登记 seeded 路径会令 verify_skeleton 载入期退出）；③`$V/refs.toml` 记法、不变量改带 RSI 前缀链接、mech 派生口径订正。**实测数字不入册**：take 时长/阈值/帧数一律留在各集组件 T 表头注作 SSOT（防数字时鲜性，ISSUE-179 活数据教训：<https://github.com/ThreeFish-AI/negentropy/blob/master/docs/.agents/issue.md>）；命令全用 $T/$W/$P/$V 记法；音色只写 refs.toml 指纹记法不写样本文件名（生物特征纪律）。入链：07（独立音轨配方）/08（seeded 组件与 components/ 约定）/09（T 表验收目检条）各 +1 行指针、03 系列纪律条补约定链接、SKILL.md 按需加载表 +1 行（等量压缩守 8000 字符：GL 行/重配音行尾/双语行/排障行/ADVANCED 行五处压缩共 57 字符，压缩后 7996/8000，全部避开测试锚串）、knowledge-map references 表 +1 行（同 commit 纪律义务）。回归：tests/test_series_intro.py 5 锚点（存在+目录+≤500 行 / 07-08-09 指针 / 单行字幕切换只含指针不含契约正文锚串 / NARRATION-SUBS 命名约定声明 / SKILL 路由行）。
+**处理方式**：[PR #42](https://github.com/ThreeFish-AI/vibe-video/pull/42)（commit 3e08878，分支 ThreeFish-AI/rsi-050-series-intro-knowledge-batch）。新建 [references/SERIES-INTRO.md](../../references/SERIES-INTRO.md)（资产层 SSOT，五节 ≤55 行：资产形态契约——独立音轨 gitignored/不入 narration SSOT 且显式声明这不是不变量 2 的例外而是系列级资产与分集 narration 并行/leadInSec 仍读 timing.json 的时序归属/五集同构 seeded 复制与逐集差异全数据驱动；静音带实测 T 表方法论——三阈值一致口径/起播偏移/词首非对称吸收/顿号间隙实测优先/改稿重测只改 T 表/重排后三处派生注释穷举对账且先排 T 后改注；改稿五同步检查单；双语 drift 登记范式；口播容器命名约定——文档执法互锚）。**评审订正**（2026-10-08，PR #42 评审）：①点火口径声明片头例外——片头点火是反应式脉冲（词首实测后 +4 帧触发），区别于 DIRECTING-CRAFT §5.1 正片预判式入场，不外推正片，M-005 同步收窄并指向 DC §5.1；②seeded 组件内偏离写组件头注、不进 `[[skeleton.drift]]`（该面只收受门档位路径，登记 seeded 路径会令 verify_skeleton 载入期退出）；③`$V/refs.toml` 记法、不变量改带 RSI 前缀链接、mech 派生口径订正。**实测数字不入册**：take 时长/阈值/帧数一律留在各集组件 T 表头注作 SSOT（防数字时鲜性，ISSUE-179 活数据教训：<https://github.com/ThreeFish-AI/maxwell/blob/main/docs/.agents/issue.md#I-179>）；命令全用 $T/$W/$P/$V 记法；音色只写 refs.toml 指纹记法不写样本文件名（生物特征纪律）。入链：07（独立音轨配方）/08（seeded 组件与 components/ 约定）/09（T 表验收目检条）各 +1 行指针、03 系列纪律条补约定链接、SKILL.md 按需加载表 +1 行（等量压缩守 8000 字符：GL 行/重配音行尾/双语行/排障行/ADVANCED 行五处压缩共 57 字符，压缩后 7996/8000，全部避开测试锚串）、knowledge-map references 表 +1 行（同 commit 纪律义务）。回归：tests/test_series_intro.py 5 锚点（存在+目录+≤500 行 / 07-08-09 指针 / 单行字幕切换只含指针不含契约正文锚串 / NARRATION-SUBS 命名约定声明 / SKILL 路由行）。
 
 **后续防范**：片头/预告/品牌声画类系列资产的新形态先查 SERIES-INTRO 是否已有契约，再决定扩节或立新册；组件头注写方法论时同步自查是否已有册面（头注是本集数字 SSOT，册是跨集方法论 SSOT，两层不复制）。
 
@@ -985,7 +991,7 @@
 <a id="I-052"></a>
 ## I-052：共享冻结件修复的波及面对账无机制：重渲待办与交付验收线全靠人记
 
-**表因**（上游 ISSUE-207 回流）：多集共享冻结件（Archify 三件/Subtitle/i18n 系）的修复天然使全系列成片陈旧，而重渲登记按「直接涉事集」窄登记——上游 09-30 修复批（6973c570f 等）落地后五集 v1 成片全部不含修复，ISSUE-205/206 只登记了 ep5/ep1 重渲，同样吃到共享件修复的 ep2/3/4 无登记，评审再挖出 10 处视觉缺陷后才补全量重渲对账。上游台账：<https://github.com/ThreeFish-AI/negentropy/blob/feature/1.x.x/docs/.agents/issue.md>（分支 feature/1.x.x）。
+**表因**（上游 ISSUE-207 回流）：多集共享冻结件（Archify 三件/Subtitle/i18n 系）的修复天然使全系列成片陈旧，而重渲登记按「直接涉事集」窄登记——上游 09-30 修复批（6973c570f 等）落地后五集 v1 成片全部不含修复，ISSUE-205/206 只登记了 ep5/ep1 重渲，同样吃到共享件修复的 ep2/3/4 无登记，评审再挖出 10 处视觉缺陷后才补全量重渲对账。上游台账：<https://github.com/ThreeFish-AI/maxwell/blob/main/docs/.agents/issue.md#I-207>（原分支 feature/1.x.x）。
 
 **根因**：`deliver`/渲染链对「本次提交改了哪些共享冻结件、波及哪些集」零感知——波及面是 git diff 与 series.json 的派生信息，却没有任何门或检查单承接它；交付登记（statusNote/CHANGELOG）也不校验成片时间戳与修复提交的先后。
 
@@ -1000,7 +1006,7 @@
 <a id="I-053"></a>
 ## I-053：交付登记数字无机器对账：时长/锚定率/块数/归档计数散文手写即漂移
 
-**表因**（上游 ISSUE-204 回流）：v1 评审 13 条中 6 条集中在人写登记层——series.json statusNote、series.md、CHANGELOG 三处时长全部虚高 6–8s（三个不同实测被统一抄成一个数）；锚定率自矛盾（同句「锚定 36.6%」与门输出 39.0% 打架）；「43 块 cues」无源（cues.toml 从未存在）；五集 README 停在脚手架占位态；`_captions/` 归档缺口（CHANGELOG 称 ×5 实得 1）。上游台账：<https://github.com/ThreeFish-AI/negentropy/blob/feature/1.x.x/docs/.agents/issue.md>（分支 feature/1.x.x）。
+**表因**（上游 ISSUE-204 回流）：v1 评审 13 条中 6 条集中在人写登记层——series.json statusNote、series.md、CHANGELOG 三处时长全部虚高 6–8s（三个不同实测被统一抄成一个数）；锚定率自矛盾（同句「锚定 36.6%」与门输出 39.0% 打架）；「43 块 cues」无源（cues.toml 从未存在）；五集 README 停在脚手架占位态；`_captions/` 归档缺口（CHANGELOG 称 ×5 实得 1）。上游台账：<https://github.com/ThreeFish-AI/maxwell/blob/main/docs/.agents/issue.md#I-204>（原分支 feature/1.x.x）。
 
 **根因**：交付期的散文登记不走机器门——时长/锚定率/块数/归档计数无一处被 build 派生或 check 汇对账，「抄上次输出」与「占位态忘更新」零摩擦进入主干；mp4 与 manifest 逐位一致（渲染链无辜），错的只是纸面。
 
@@ -1012,10 +1018,12 @@
 
 **同类问题影响**：所有系列的 statusNote/README/CHANGELOG 交付登记面；`_captions` 归档验收（find 实物计数）。
 
+**复盘点 2026-12-26（归档版本只记在散文里，接手的人看不出；PR [#131](https://github.com/ThreeFish-AI/vibe-video/pull/131)）**：（用户指出，已脱敏）同一类问题出现在归档计数上：内容仓一个 20 集系列的第 1 集归档到 v9，分集总表只记到 v6；换一个新 worktree 跑 `status`，③ 到 ⑩ 全是「待产出」，看不出这集早就交付过。本次只收「归档计数」这一项：`status` 每种语言加一行 `归档  v10（2026-03-07），之后旁白改了 2 句`，都现算，不记账。版本号扫归档目录，日期取归档文件的修改时间。句数拿 `deliver` 随最新那一版带出的字幕（一句一条）和现在的旁白按顺序比：读音标注去掉，句尾标点按 [captions.py](../../scripts/captions.py) 导出字幕时的口径剥掉，改字、新增、删除各算一句。那一版没带字幕，就写「这一版没带字幕，比不出之后旁白改了几句」，不给数字，也不拿别的版本凑；内容仓现有 30 集归档时都没带字幕，眼下都是这一句。头一版是翻 Git 历史找归档前的那份稿子来比，放弃了：成片多半在合并之前就渲好，那份稿子留在工作分支上，squash 合并后分支一删就找不回来；拿内容仓 30 集的真实历史模拟，29 集查不出，剩下那集该是 0，报了 73。评审另查出三种情形数不对、一种把改动的方向说反。提交历史说不准片子里念的是哪一稿，字幕跟着成片走，可靠得多，所以整段删掉，不留作兜底。字幕跟错片子有两条路：成片归档以后又改稿、重配、重导字幕，再跑 `deliver` 会把新字幕补给旧成片；升一版时，成片渲好之后稿子或配音又动过，或 `captions` 是上一次配音导出的，新版本也会带出对不上的字幕。现在两处查同样的东西：逐字稿或配音清单比成片新，或字幕比配音清单、`timing.json` 旧，就不带字幕，写明原因，`status` 照实说比不出。按修改时间判，偏保守：终渲之后重跑过 `tts`（哪怕一个字没改）也不带。归档目录没权限读和没找到成片分开说：Python 3.14 起 `is_dir()` 遇到权限错误返回 False，不单独查会说成没归档过；没找到时写明是哪个目录，因为归档到别处、改过系列 id 的也会走到这里。查系列、查标题、扫版本沿用 [deliver.py](../../scripts/deliver.py)，它们失败就退出，`status` 接住后照实写一句；字幕读不出、没权限也照实写，退出码都是 0。没选「`deliver` 收尾印一份登记摘要让人抄」：抄完还是散文，下次归档照样会忘。已知局限：句子换了先后，挪一句算两句；旧版 `deliver` 事后补进归档的字幕可能是改稿后的，这种归档看着像没改；改过集标题或系列 id 的，旧版本在旧名下，查不到。时长、锚定率、块数三项的对账仍暂缓，本条状态不变。
+
 <a id="I-054"></a>
 ## I-054：渲染产物完整性预检缺失：损坏 mp4 让整轮抽帧 QA 输出伪信号
 
-**表因**（上游 ISSUE-181 回流）：两个 remotion render 进程并发写同一 `out/draft.mp4` 致索引损坏，`ffmpeg -ss <任意时间戳>` 全部解码回第 0 帧——`--check` 报出 52 条伪 WARN（伪冻帧+伪字幕缺失），同代码态 `remotion still` 直渲却完全正常；干净重渲后恢复 FAIL 0 · WARN 1 基线。上游台账：<https://github.com/ThreeFish-AI/negentropy/blob/master/docs/.agents/issue.md>（分支 master）。
+**表因**（上游 ISSUE-181 回流）：两个 remotion render 进程并发写同一 `out/draft.mp4` 致索引损坏，`ffmpeg -ss <任意时间戳>` 全部解码回第 0 帧——`--check` 报出 52 条伪 WARN（伪冻帧+伪字幕缺失），同代码态 `remotion still` 直渲却完全正常；干净重渲后恢复 FAIL 0 · WARN 1 基线。上游台账：<https://github.com/ThreeFish-AI/maxwell/blob/main/docs/.agents/issue.md#I-181>（原分支 master）。
 
 **根因**：`pipeline.py render` 无锁（渲染是独占写操作），且 qa_frames 抽帧前不验产物本身——判据正确不等于输入正确；异常数量的 WARN 集中在**未改动的幕**而改动幕反而干净，这个分布本身就是产物损坏的信号，但无人/无门去读它。
 
@@ -1030,7 +1038,7 @@
 <a id="I-055"></a>
 ## I-055：useCurrentFrame 语境随宿主搬迁漂移：窗口类 hooks 内联搬运即语境错位
 
-**表因**（上游 ISSUE-205 回流）：ep5 终幕修复把渐黑遮罩+完结语的 hooks 从子组件内联搬到 P6 场景主体——`useCurrentFrame` 语境从镜内局部帧变成场景局部帧，`tailKeep` 在该镜全程为 0、遮罩满黑盖死整幕；`remotion still` 亮度抽样抓出（机器门全盲），改回组件化放归镜内语境后逐帧复验通过。上游台账：<https://github.com/ThreeFish-AI/negentropy/blob/feature/1.x.x/docs/.agents/issue.md>（分支 feature/1.x.x）。
+**表因**（上游 ISSUE-205 回流）：ep5 终幕修复把渐黑遮罩+完结语的 hooks 从子组件内联搬到 P6 场景主体——`useCurrentFrame` 语境从镜内局部帧变成场景局部帧，`tailKeep` 在该镜全程为 0、遮罩满黑盖死整幕；`remotion still` 亮度抽样抓出（机器门全盲），改回组件化放归镜内语境后逐帧复验通过。上游台账：<https://github.com/ThreeFish-AI/maxwell/blob/main/docs/.agents/issue.md#I-205>（原分支 feature/1.x.x）。
 
 **根因**：Remotion 的 `useCurrentFrame`/`useVideoConfig` 等窗口类 hooks 语义绑定宿主 Sequence 的局部时间轴，跨 Sequence 移动带 hooks 的层时语境随宿主变——这是机制特性，但规格层（08）未把「窗口类 hooks 必须与消费点同语境、组件化而非内联搬运」写成纪律，修复者只能靠踩坑习得。
 
@@ -1045,7 +1053,7 @@
 <a id="I-056"></a>
 ## I-056：archify 录制帧率门只 WARN 不拦：capture_fps 低于下限可静默入成片
 
-**表因**（上游 ISSUE-206 回流）：ep1 checkchain-order 图 scan-claim 章 capture_fps=17.0（五集其余 59 图全部 ≥23），`check_archify` 仅 WARN 不拦门——录制期负载瞬时退化（CDP 档补帧合成 CFR25 掩盖低采集率）直接进了成片。上游台账：<https://github.com/ThreeFish-AI/negentropy/blob/feature/1.x.x/docs/.agents/issue.md>（分支 feature/1.x.x）。
+**表因**（上游 ISSUE-206 回流）：ep1 checkchain-order 图 scan-claim 章 capture_fps=17.0（五集其余 59 图全部 ≥23），`check_archify` 仅 WARN 不拦门——录制期负载瞬时退化（CDP 档补帧合成 CFR25 掩盖低采集率）直接进了成片。上游台账：<https://github.com/ThreeFish-AI/maxwell/blob/main/docs/.agents/issue.md#I-206>（原分支 feature/1.x.x）。
 
 **根因**：录制质量下限（min ≥18）在 check_archify 里是 WARN 档——低帧率章节是「可重录修复的资源态」而非「可接受的交付态」，但门不拦就意味着它可以在负载高的时候静默过检入片。
 
@@ -2286,3 +2294,112 @@
 **后续防范**：① 外部引擎选型的触发器核验要给一手来源与实测日期；触发器没触发而 owner 主动复审时，写明启动口径。② 引入第二引擎前，先盘点脚本层对现役引擎的隐性耦合（本次 7 处），把耦合点收敛成引擎中立的接口，再加引擎。③ 上游字体回退、别名映射这类静默行为，验收必须看帧，lint 与 QA 全绿不代表字形对；`local()` 要逐字重声明，一条不分字重的 `@font-face` 会让 600 静默退回 400。④ 帧号换成秒交给按秒判可见的渲染器时，`start + dur` 精确等于下一句起点在 double 下常常不可达（fps 30 实测有区间来回振荡），取满足 `start + dur ≤ 末帧 ÷ fps` 的最大 double，并用测试钉住相邻句不重叠也不空帧；媒体槽（`<audio>`）另取媒体实长，句窗含停顿，直接套用会让渲染器逐句告警。⑤ 扫描类门要拿真实语料对拍：只用单行样例造用例，漏掉了 H1 打头这种真实形态（29/30）；取值域检查不等于组合检查，决策表有推荐与回退两列时按两列配对执法。⑥ 分支散落到第二个引擎时先建事实表再加守卫：引擎名字面量只许出现在事实表与配置取值域，调用点按能力取值，漏填一个引擎由 `pick` 与覆盖测试当场报错；重构前先给存量路径写特征化用例，钉住 argv 与 cwd。⑦ 入库回执要能照记录的命令重出入库产物：工具记录的子命令可能漏掉调用时的开关（archify 3.3.5 漏 `--no-update-notice`），入库前在干净副本照回执重放一次、比 sha256。 ⑧ 结构守卫的边界要能执行：评审判为刻意绕行、守卫不拦的写法列成 strict xfail，守卫哪天拦住了就 XPASS 变红，逼着把它挪进应拦清单，边界不靠散文维护。⑨ 用例名与 CHANGELOG 只写断言真正覆盖的行为，单测做不到的验证（如要装外部工具的重放）写明是人工步骤。
 
 **同类问题影响**：dependency-policy §2.4 的触发器定义不变，本条只补现状核验并加一句指针；text-to-cad 按集 opt-in 的结论不受影响，3D 与 CAD 仍归 Remotion（路由规则 R2）。
+
+---
+<a id="I-147"></a>
+## I-147：两处该停给用户看的地方没人拦，改由脚本拦：文案没点头不配音，草渲没点头不终渲
+
+**表因**：（2026-12-26 登记，用户指出，已脱敏）内容仓 8 到 12 月真实做片时有两个固定停顿，规格里都没有。一处在文案之后：一个 20 集的系列，每集总表都记着「审批前不进入制作」「文案已审批」；[02](../../references/02-planning.md) 第 13 行只说「生产层启动前用户已可读、可改」，没说要停。另一处在草渲之后，用户原话：「先不进行终渲，提供草渲给我阅览审核后再决定是否进入终渲；避免在返工中浪费时间和资源」；[10](../../references/10-final-render.md) 的前置写「人工目检通过」，读起来像有人看过，实际指 Agent 自己照 [09](../../references/09-render-qa.md) 目检清单看抽帧。照规格走，Agent 会从 ① 一路做到 ⑩。
+
+**根因**：⑤、⑨ 两道门（[stages.toml](../../references/stages.toml) 的 `gate`）只收子代理和机器的结论，没有「用户看过」这一项。头两轮把停法写进各份文档，停不停仍然全靠 Agent 自觉读到：每次评审都在别的文档里又找到一条漏的路（改稿迭代、英文追配、重配音、换会话接手），补一处漏一处。
+
+**定性**：非阻断改进 · T3（改 ⑤、⑨ 两个阶段的门，触碰不变量 8 与 11，按原有规则同步；仅 Draft PR）。
+
+**处理方式**：PR [#131](https://github.com/ThreeFish-AI/vibe-video/pull/131)（分支 `ThreeFish-AI/rsi-147-two-user-stops`）。用户看过以后，用 `pipeline.py approve script|draft --said '<用户原话>'` 记一笔；没记、或者之后又变了，脚本就拦。规则只写在 [02](../../references/02-planning.md)「停下来给用户看」一处，别的文档只留「过 ⑤ 门」「过 ⑨ 门」。
+
+- **记录**：`script/approvals[.<lang>].json`，一种语言一份，进 Git，实现在 [approvals.py](../../scripts/approvals.py)。文案按句存去掉读音标注的原文；没照 `narration.en.lock.json` 存指纹，因为拦住时要说出原来是什么、现在是什么，小改还要比数字，这些从指纹里算不回来。草渲存来源文件的指纹（`video/` 下影响成片的文件，加这个语言的配音清单），取自开渲那一刻：渲染要几分钟，途中改的代码不在草渲里，只比修改时间看不出来。
+- **配音的门**放在 [tts.py](../../scripts/tts.py) 里，编排入口、工程薄包装、`tts_resume.py` 三条路都经过它。`tts.py` 不 import 同目录模块（`test_tts_lang_mirror.py` 执法），所以起子进程问 `approvals.py`，每次多花 0.1 到 0.3 秒；没选开口子 import，因为那条边界靠「一个都不许」才好守，`approvals.py` 自己又要用 langs、engines 几个模块。**终渲的门**在 `pipeline.py render --final`，两个引擎都经过。
+- **小改**（机器门逼出来的减字、避开读错的字）用 `approve script --minor`，不用再等用户，界限都和用户点头那版比，分几次记也一样：先点过头；不加句、不删句、不挪句；数字不变（[numerals.py](../../scripts/numerals.py) 把「3-5 倍」和「三到五倍」认成一样）；最多 5 句，每句增删改不超过 8 个字（汉字、标点各算一个，英文词算一个）且不超过原句一半。超了的给用户看。
+- **派活的话在两处能给文案点头**：点过头的稿子之后只动了用户亲自给的句子；没有记录的旧集，归档过而且归档行写着「之后旁白没改」。后一条由脚本判（没有记录、归档字幕和现在的稿子一句不差才提示那条命令），改过或比不出的照常给用户看。草渲一律照看。
+- **点头时看得见同意了什么**：`approve script` 收下时，逐句列出和上次点头那版比变了的句子；`status` 把变了的句子全列出来，带原来和现在（报错里只列 12 句）。
+- **别的语言和录屏**：`series-layers.json` 和章节条一样按语言取指纹，给系列补英文标题不让中文草渲作废；场景里补英文改的是中文也用的源文件，07 写明放在中文出终版之后。带 archify 录屏的集换一份 clone 接手，报错和 `status` 照实说要重出草渲给用户看：录屏不进 Git，重录出来和原来的不一样。没改成按图源算指纹，因为成片用的是录出来的视频和实测时长（`lead_sec`、`story_sec` 写进 `archify.manifest.ts`），图源看不出重录掉帧或节奏变了。
+- **草集不拦**：头部写着草集、主语言、edge 三样都占才放行。没写档位、没有 `planning.md`、写了两行对不上的，都按正集拦；档位那一行还提到正集、大集或升档的（「草集（已升正集）」）也按正集拦。
+- **绕得开的命令**一并删掉：08、10、VOICE-CLONING 里直接渲 `final.mp4` 的命令，和骨架 `package.json` 的 `render`、`render:draft` 两个脚本。
+- **验收后评审补的四处**（2026-12-27）：`approve script` 收下后的提示和 `status` 原来只认 02 那两个例外，看着草渲说过「改完这处就出终版」的会被叫停再问一遍，两处措辞补上。只调 `timing.json` 的停顿、没重配音时，`deliver` 照带旧字幕，现在比配音清单和 `timing.json` 里较新的那个（字幕归属见 [I-053](#I-053)）。点头记录在提示打出来之前就落了盘，断在这中间，接手的会话当成点过头，提示里写明怎么撤。写着草集却没认作草集的（「草集（够不上正集）」），报错说明是这一行的写法造成的。
+- **和 #130 合流**：[test_tempo_audio.py](../../tests/test_tempo_audio.py) 里真跑 `tts.main()` 的用例要先记点头，门没放宽。
+
+**后续防范**：要 Agent 停下来等人的规则，做成脚本能拦的门，不靠它读到文档。拦住时写清三样：缺什么或变了什么、给用户看哪个文件、点头后跑哪条命令。门放在所有入口都经过的那一层，不放在其中一个入口里。测门用真跑脚本的用例（[test_approvals.py](../../tests/test_approvals.py)），只看拦没拦住、有没有真去合成和渲染；不要比对文档原句，措辞改了、意思没变就红的用例，只会让人不敢改文档。
+
+**已知局限**：脚本认不出原话是不是编的，也认不出是对着哪一版说的，只能把原话和日期留在 Git 里可查。要认出版本得让用户复述一个版本号，会改用户点头的方式，没做。盲测时，没参与过的代理拿派活那句「改完出终版」把两道门都过了，02 和报错都写明：看到这一版以后说的才算。改动之前渲的草渲没有来源记录，要重出一份才能点头。旧集的 `package.json` 还留着那两个渲染脚本，`verify_skeleton.py` 会报漂移，删掉那两行就好。旧工作区的 `.gitignore` 若没忽略 `out/`，会看到多出来的 `out/draft.src.json`，照新模板补一行 `episodes/**/out/`。系列片头的文案不在逐字稿里，⑤ 门管不到，[SERIES-INTRO](../../references/SERIES-INTRO.md) 补了一句。
+
+**同类问题影响**：⑦ 克隆配音的授权（`--final-voice`）照旧，和文案点头是两回事，两样都要。加删过句子的，全量 `check` 在 `tts` 之前必红一条「改稿后未重跑 tts」（I-122），所以 ⑤ 门之前改跑 `check_script.py --pre-tts`，点头、改分镜、配音之后再跑全量 `check`。
+
+---
+<a id="I-148"></a>
+## I-148：没写画面要先找信源里的原理图、看懂后重做成动图
+
+**表因**：（2026-12-26 登记，用户指出，已脱敏）用户原话：「从源头获取更多专业的工程图片，阅览、理解它们，并将它们转换成更有效的视觉动图效果融入视频」。规格里只有禁令没有做法：[01](../../references/01-source-extraction.md) 两处写了站点图片严禁下载或嵌入、只转文字规格，[02](../../references/02-planning.md) 的视觉语言和 [06](../../references/06-storyboard.md) 的切镜规则没有一处叫 Agent 去看信源的图。照规格走，画面可以一张原理图都没看过就定稿。
+
+**根因**：图片纪律只从版权一侧写了「不许怎样」，没写该看哪些图、看到什么程度、怎么用；01 记下的文字规格到了 ②⑥ 没有人接。
+
+**定性**：非阻断改进 · T2（② 视觉语言加一步，⑥ 指过去，不改门）。
+
+**处理方式**：PR [#131](https://github.com/ThreeFish-AI/vibe-video/pull/131)（分支 `ThreeFish-AI/rsi-147-two-user-stops`）。02 视觉语言加一条：定视觉锚点之前先把信源里讲机制的图找出来，打开看懂，挑最能讲清本集机制的几张重做成动图（用代码画的动画），每张记一行来源、讲清了什么、用在第几幕、哪部分会动，没有就写「无」。网页和仓库里的图直接打开看，不另存进项目。版权边界写在同一条：要的是图里的原理，不下载、不截图当素材，不贴进片子，也不照描原图。选 02 不选 06：视觉锚点和分幕表在 ② 定，到 ⑥ 才找图就得回头改策划，用户在 ⑤ 之后审文案时也看不到用了哪些图。
+
+**后续防范**：写「不许做 X」的纪律时，一并写清该做什么；只有禁令，执行者会整件事都不做。
+
+**同类问题影响**：C 型信源从 guided-learn 产物带来的 archify 图是自己画的，按 01「冻结快照」照旧拷进工作区用；02 的版权边界那一条写明了这个例外，免得和 01 打架。
+
+---
+<a id="I-149"></a>
+## I-149：05 缺两条用词检查：不用生造词、黑话和方言，一样东西全片一个叫法
+
+**表因**：（2026-12-26 登记，用户指出）上游内容仓因为用词返工过三轮：[I-217](https://github.com/ThreeFish-AI/maxwell/blob/main/docs/.agents/issue.md#I-217) 是「坏法」「堵」这类自造的行话，文档、配图、三集脚本一起改；[I-234](https://github.com/ThreeFish-AI/maxwell/blob/main/docs/.agents/issue.md#I-234) 是单字「拆」同时管分析、切分、去掉三个意思，上一轮拿来替换「坏法」的「失效形态」念着照样生硬，两族合计改了 448 处；[I-256](https://github.com/ThreeFish-AI/maxwell/blob/main/docs/.agents/issue.md#I-256) 是「牛马」「一件家什」这类黑话和方言。[05](../../references/05-prose-refinement.md) 第八节检查表 Z1 到 Z14 没有对应条目，成文评审只能凭具名规则判 REWRITE，遇到这类词判不了。
+
+**根因**：检查表取材自「AI 文本特征」清单，管句式和空话，没管听众听不听得懂这个词；「同一概念全文只用一种译名」只写在研究笔记专属规则（第六节第 2 条），口播和画面文字没有覆盖。
+
+**定性**：非阻断改进 · T2（成文评审的具名规则加两条）。
+
+**处理方式**：PR [#131](https://github.com/ThreeFish-AI/vibe-video/pull/131)（分支 `ThreeFish-AI/rsi-147-two-user-stops`）。第八节加 Z15（生造词、网络黑话、方言）与 Z16（一样东西全片一个叫法，一个词不管几个意思），并写明这两条出现一处就改，不等成簇；信源自己定义的术语和行业通行的英文术语照用，首次出现时解释一句。画面文字也过这两条，叫法和逐字稿一致：05 第七节加一条，[06](../../references/06-storyboard.md) 定稿前那一遍带上这一项。[03](../../references/03-narration.md) 规定英文专名只上角标、不口播，画面上的英文名和口播里的中文名因此不同，Z16 写明这不算另一个叫法，免得成文评审照字面判成 REWRITE。空话大词仍归 Z10，不重复列。[研究文档](../research/prose-refinement.md)的检查表计数同步，计数测试改成从 05 的表里现数，以后加条目不用再改测试里的数字。
+
+**后续防范**：换掉一个词之后把整句念一遍，别拿一个生硬的词顶替另一个（「坏法」换成「失效形态」是上游踩过的）。往检查表加条目先查有没有近义的旧条目，再查别的规格有没有相反的规定。
+
+**同类问题影响**：英文译稿有自己的喻体与术语规则（[04](../../references/04-verification.md) en 节），本条只管中文稿。
+
+---
+<a id="I-150"></a>
+## I-150：视频骨架的锁文件带着 1 条严重、5 条高危漏洞，新建的每一集都装上
+
+**表因**：（2026-12-26 登记）拿骨架 [pnpm-lock.yaml](../../assets/video-skeleton/video/pnpm-lock.yaml) 里锁着的每个版本去问 OSV 公开漏洞库，中了 6 条：cross-spawn 7.0.6 三条（GHSA-ghv9-86vm-4v8m 严重，GHSA-m6qr-m48x-3xhh、GHSA-w3gc-668g-rf8f 高危），source-map-js 1.2.1（GHSA-68fv-2mgg-jv7q）、ws 8.21.0（GHSA-37g9-w4hg-h9qr）、zod 4.5.4（GHSA-mrhx-c7xc-m3w5）各一条高危。[scaffold.py](../../scripts/scaffold.py) 把这份锁文件原样拷给新集，装出来就是这些版本。HyperFrames 骨架的锁文件一条没中。
+
+**根因**：锁文件生成之后没人再拿它对漏洞库，`overrides` 里只有 js-yaml 一条地板。ws 和 zod 光靠重装升不上去：`@remotion/renderer` 把 ws 写死在 8.21.0，`@remotion/studio`、`@remotion/studio-server`、`@remotion/studio-protocol`、`@remotion/media` 把 zod 写死在 4.5.4。
+
+**定性**：错误修正 · T1（触碰不变量 3：改的是 frozen 档的 `video/pnpm-workspace.yaml`，按原规则走，模板先改，存量集各自同步后由 `verify_skeleton.py` 逐字节核对）。
+
+**处理方式**：PR [#130](https://github.com/ThreeFish-AI/vibe-video/pull/130)（分支 `ThreeFish-AI/rsi-150-lock-vulns-tempo-errors`）。① 骨架的 [pnpm-workspace.yaml](../../assets/video-skeleton/video/pnpm-workspace.yaml) 换成维护者定的标准文本，内容工作区的各集同时换成同一份：六条地板都按大版本封顶，注释记漏洞编号和修复版，另写明两件别做的事：别带 `--ignore-workspace`（带了连这个文件也不读，实测重锁时 ws、zod 退回有漏洞的版本，退出码还是 0），别删这个文件。② 用 pnpm 11.25.0 跑 `pnpm install --lockfile-only` 重锁，只动了 cross-spawn（7.1.2）、source-map-js（1.3.0）、ws（8.23.4）、zod（4.6.7）和 fast-uri（3.1.9，标准文本里一并抬的中危地板），高危以上清零。③ [test_skeleton.py](../../tests/test_skeleton.py) 加 `test_lockfile_honours_override_floors`：两处 `overrides` 要一致，被点名的包锁定的版本要在区间内；只换地板不重锁、只改锁文件的 `overrides` 段不重解，两种都会红。④ [PIPELINE.md](../../references/PIPELINE.md) 第九章的例外 ② 改成不点名单个包，补上重锁和 zod 提示两件事。新旧两份锁文件各建一集，用 Playwright 自带的 Chromium 出第 130、210 帧和一段 2 秒带音轨的片段，都逐字节相同。没选升级 Remotion：那是另一件事，要整组追新并过渲染回归。
+
+**后续防范**：改 `overrides` 之后要重锁骨架的锁文件，别只改地板。锁着的版本有没有新漏洞要联网才知道，仓库的测试不联网，查不了，升级模板钉版时手动拿锁文件问一次 OSV。父包自己够新了，就按注释里的编号查一遍，把那条地板删掉。
+
+**同类问题影响**：存量集各有自己的锁文件，不会跟着骨架变，要把 `pnpm-workspace.yaml` 原样拷过去再裸 `pnpm install`（拿旧骨架建的一集试过，重锁出来和骨架新锁文件逐字节相同）；没拷之前 `verify_skeleton --strict` 报 STALE。锁文件里还有 6 条中危没动：postcss-selector-parser 两条、semver 三条、terser 一条。
+
+---
+<a id="I-151"></a>
+## I-151：提速脚本遇到坏 mp3 抛 20 多行 traceback，看不出是哪一句
+
+**表因**：（2026-12-26 登记）素材库或 `public/audio` 里有一句 mp3 坏了，[tempo_audio.py](../../scripts/tempo_audio.py) 就抛 traceback：`--check` 24 行，提速 25 行，末行只有 `mutagen.mp3.HeaderNotFoundError: can't sync to MPEG frame`，不带文件名，几十句里坏的是哪句要自己去试。提速还会先改掉排在坏句前面的几句再崩，manifest 没来得及回写，`public/audio` 停在半新半旧。
+
+**根因**：[I-144](#I-144) 收编时丢的。这个脚本进仓之前自带 `mp3_duration`，会把 mutagen 的异常转成带文件名的报错，还有一条用例盯着；收编时换成 vibe-tts 的同名函数，那个函数不转，用例也没带过来。于是读时长的五处（改前第 109、229、230、272、277 行）没有一处接得住：`pick_kbps` 留着 `except OSError`，而 mutagen 抛的几乎都是 `MutagenError` 的子类，文件不存在、没有权限也被它包了进去，不算 `OSError`，个别坏掉的 ID3 标签还会漏出 `struct.error`。动手前那遍校验只核对素材库里有没有这一句、`.sha` 对不对，不读音频。
+
+**定性**：错误修正 · T1（只改报错、处置和检查的先后，算出来的音频与 manifest 不变；不触碰 RSI.md 第九节的不变量）。
+
+**处理方式**：PR [#130](https://github.com/ThreeFish-AI/vibe-video/pull/130)（分支 `ThreeFish-AI/rsi-150-lock-vulns-tempo-errors`）。① 读时长改走新增的 `measure`，接住 `MutagenError`、`OSError`、`EOFError`、`struct.error`，分成坏了、缺了、打不开三种，带上文件路径。打不开是没有权限或读盘出错，文件多半好好的，先让人查权限和磁盘，不叫人删。② 提速和 `--check` 都先由 `survey` 把每一句的 raw 和集里的 mp3 读一遍，坏的、缺的一个文件一行 `ERROR` 列全；提速这时还没动手，`public/audio` 一个文件不动。③ raw 坏了或缺了要重跑 `tts`，先删三样，不删会越修越糟：素材库里坏的那份（`tts` 只看大小和 `.sha`，会把乱码拷回来）；这几句在集里已加速的 mp3（`tts` 会当成 raw 存回去，再提速就快了两遍，`--check` 也看不出来）；全部 `.tempo`（story 档按故事块配音，缺一句就整块重录，同块别的句子也换成新的 1.0×，标记却还对得上，本脚本会跳过；标记不是录音，删了只是从 raw 重算一遍）。别的句子不用重配，mp3 也不用删；但整块重录会覆盖同块的 raw，修完要重听整块。集里那份还是 1.0× 的，叫人留着给 `tts` 补库，这句就不用重录。说删之前先提醒一句：确认不是找错了地方，原库或备份里有好的先拷回来再重跑本脚本。搬库时盘满，整片 raw 会变成空文件，旧盘上那份还好好的，不提醒就白删了。没有标记、或标记是乱码时看先后：`tts` 先写 mp3 再写 `.sha`，提速只换 mp3，所以 mp3 比 `.sha` 新就是加过速。④ 整集的 raw 一份都摸不到（没有这一集的目录、目录读不了，或者一句都没有），多半是找错了库，或者集目录改过名、库里的键没跟着迁，录音还在：只叫人核对 `VIBE_VIDEO_TTS_STORE` 和集目录名，照 [07](../../references/07-tts-voice.md) 的改名迁移那一段办，不叫人删文件。集里有已加速的 mp3 时，核对完直接重跑本脚本，不再报这一条才算对上：mp3 和 `.sha` 都在，`tts --plan` 就不查库，没修好也回「待合成合计 0 句」，而 07 和 [10](../../references/10-final-render.md) 拿「零待合成」当可以跑 `tts` 的信号，接着跑就把已加速的 mp3 当 raw 存进了库。没有已加速的 mp3 时照旧用 `--plan` 对账。没有 `.sha` 的句子查不了摘要，就看库里存没存过这一句。集里要是还有读不出的 `.sha`，点名叫人先挪开，不然 `tts` 会崩在它上面。07 那一段和 10 的恢复流程各补一句：集里还留着已加速的 mp3 时，以 `tempo_audio.py --check` 为准。edge 配的集不进素材库，单独说一句：语速在合成时用 `--rate` 调，不用本脚本。I-144 写的提示是直接重跑 `tts`，正好踩进 ③ 的第二样。⑤ [test_tempo_audio.py](../../tests/test_tempo_audio.py) 新增的用例照报错里写的真做一遍：坏文件用真 mutagen 读，配音走真的 `tts.main()`，只把 HTTP 换成桩。十二种坏法各走逐句和 story 两档，没有标记的四种，整集摸不到的十种，做完 `--check` 都要通过；整集摸不到、mp3 和 `.sha` 都在的，没修好时先跑一遍 `--plan`，它回 0 句而本脚本照样报错；除了 story 档整块重录，没坏的一句不重录。坏法再随机组合 1600 组照做，也都在一轮以内修好；库里真的一句都没有的除外，那时先叫人核对。
+
+**后续防范**：换用别处的同名函数，先比一遍两边怎么报错；调第三方库读文件，先查它的异常基类，别默认是 `OSError`。要改一批文件的脚本，把该读的读完再动第一个。报错里写的处置也是代码，要让测试照着做一遍，而且把坏法组合起来做：头一版只按坏一句写，坏两句时照做会绕回原地，还白删了整集能用的配音，是评审读出来的。叫人删文件之前，先分清是坏了、缺了，还是找错了地方。拿一条命令当对账信号，先在没修好的时候跑一遍，看它会不会也说没事：`tts --plan` 就是这样，只在修好之后试过，漏过了一轮。
+
+**同类问题影响**：[tts.py](../../scripts/tts.py) 三处、[tts_sample.py](../../scripts/tts_sample.py) 一处也直接调 `mp3_duration`。`tts.py` 命中缓存、集里那份却坏了时，实测抛的也是 `can't sync to MPEG frame`，不带文件名；本条不改配音的行为，没动它，本脚本列坏文件时会把这种一并点名，让人先删掉。截断的、开头完好后面乱码的 mp3 照样读得出时长，这里认不出来。素材库真丢了（不是找错地方）时，报错只到「核对」为止：整集重配要本人拍板，照 [10](../../references/10-final-render.md) 的恢复流程走。另有一个旧坑没动，只写进了脚本说明：同一个目录里 `tts --force` 重配之后，旧的 `.tempo` 还对得上，本脚本会跳过这句，`--check` 会报时长偏离，删掉全部 `.tempo` 再跑就好；集里的 mp3 没了、标记还在，整集重配之后也一样。
+
+---
+<a id="I-152"></a>
+## I-152：提速脚本六处行为没有测试盯着，改坏了没人知道
+
+**表因**：（2026-12-26 登记）[tempo_audio.py](../../scripts/tempo_audio.py) 有六处行为眼下都对，却没有测试盯着：换速率后从 raw take 重算，缺 `.tempo` 标记时 `--check` 报错，manifest 里别的字段原样留着，中途失败不留临时文件，路径越界被拦，真 ffmpeg 变速不变调。六处拆成七种改坏的写法，逐一改坏再跑它的测试，只有「拿集里那份当源」会红，另外六种照样全绿。
+
+**根因**：[I-144](#I-144) 收编时重写了用例，没拿旧用例逐条对过。旧用例盯着其中五处，收编版一处也没留全；临时文件那处旧用例也只查了成功之后，没查中途失败。
+
+**定性**：非阻断改进 · T2（只加用例，脚本不动；收益走统一协议 §5 G2(b) 的变异检出率通道，检出率从 1/7 到 7/7）。
+
+**处理方式**：PR [#130](https://github.com/ThreeFish-AI/vibe-video/pull/130)（分支 `ThreeFish-AI/rsi-150-lock-vulns-tempo-errors`）。[test_tempo_audio.py](../../tests/test_tempo_audio.py) 加六个用例，参数化后共 12 条，沿用现有的占位音频和注入接缝：① `test_rate_change_recomputes_from_raw`，速率依次用 1.25、1.2、2.0、1.0，每次都要重算，并记下用的是哪个源文件、哪个速率。② `test_check_flags_missing_marker`，音频和 manifest 都对、只少标记，也要报。③ `test_apply_keeps_other_manifest_fields_and_layout`，按整份文本比，字段、顺序和固定的 `indent=1` 一起盯住。④ `test_failed_stretch_leaves_no_temp_file`，第二句写到一半失败或被 Ctrl-C，目录里不多出文件，它原来的 mp3 还在。⑤ `test_symlink_out_of_audio_dir_is_refused`，句 id 合法、文件却是指到集外的软链，mp3、`.sha`、`.tempo` 各走 `--check` 和提速；句 id 本身带 `../` 的，前面读 manifest 时就拦了，走不到这道检查。⑥ `test_real_ffmpeg_speeds_up_without_pitch_shift`，440 Hz 正弦加速 1.25 倍，量时长和主频。最后一条要用 `VIBE_VIDEO_FFMPEG` 指到一个 ffmpeg，没设或指的不是文件就跳过。每处都改坏试过，红的正是对应的那条。独立核验另想了 19 种改坏的写法，头一版漏掉 5 种（拿集里那份按速率比补算、标记只留一位小数、只在 `TempoError` 时清理临时文件、提速时不查 `.tempo` 越界、`--check` 全不查越界），补强后都红。
+
+**后续防范**：收编或重写测试时，拿旧用例逐条对，没带过来的写明为什么。补测试要先把被盯的那处改坏，看到它红了再改回来，只看它绿说明不了什么。
+
+**同类问题影响**：真 ffmpeg 那条平时是跳过的，改 `stretch` 的滤镜参数要自己设上 `VIBE_VIDEO_FFMPEG` 跑一遍；没装 ffmpeg 的机器，可以拿任一集的 `node_modules/.bin/remotion ffmpeg` 包一层脚本顶上。
